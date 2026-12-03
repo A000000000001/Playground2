@@ -111,7 +111,8 @@ export class UI {
       el('span', 'coin stones', '❖'), this.stoneText,
       el('span', 'coin kills', '☠'), this.killText,
     )
-    main.append(nameRow, bar('HP', this.hpFill, this.hpText, 'hp'), bar('QI', this.qiFill, this.qiText, 'qi'), currency)
+    this.hpBar = bar('HP', this.hpFill, this.hpText, 'hp')
+    main.append(nameRow, this.hpBar, bar('QI', this.qiFill, this.qiText, 'qi'), currency)
     vitals.append(this.portrait, main)
     this.root.append(vitals)
   }
@@ -578,6 +579,7 @@ export class UI {
     const buffBits = []
     if (player.buffs?.surge > 0) buffBits.push(`Spirit Surge ${Math.ceil(player.buffs.surge)}s`)
     if (player.buffs?.jade > 0) buffBits.push(`Jade Body ${Math.ceil(player.buffs.jade)}s`)
+    if ((player.shield || 0) > 0) buffBits.push(`Qi Shield ${Math.ceil(player.shieldTimer || 0)}s (+${formatNumber(Math.ceil(player.shield))})`)
     if (player.pendingBreakthroughBonus > 0) buffBits.push(`Breakthrough Pill ready (+${Math.round(player.pendingBreakthroughBonus * 100)}% stats, +${Math.round((player.pendingBreakthroughChance || 0) * 100)}% chance)`)
     if (player.bounty) buffBits.push(`Bounty ${player.bounty.have}/${player.bounty.need} in ${ZONES[player.bounty.zone]?.name || 'the wilds'}`)
     if (buffBits.length) {
@@ -930,7 +932,9 @@ export class UI {
     setText(this.realmChip, realmLabelOf(player))
     this.hpFill.style.width = `${Math.max(0, Math.min(100, player.hp / maxHp * 100))}%`
     this.qiFill.style.width = `${Math.max(0, Math.min(100, player.qi / qiNeed * 100))}%`
-    setText(this.hpText, `${formatNumber(Math.ceil(Math.max(0, player.hp)))} / ${formatNumber(maxHp)}`)
+    const shield = Math.max(0, Number(player.shield) || 0)
+    this.hpBar?.classList.toggle('shielded', shield > 0)
+    setText(this.hpText, `${formatNumber(Math.ceil(Math.max(0, player.hp)))} / ${formatNumber(maxHp)}${shield > 0 ? ` +${formatNumber(Math.ceil(shield))} shield` : ''}`)
     setText(this.qiText, `${formatNumber(Math.floor(player.qi))} Qi`)
     setText(this.silverText, formatNumber(player.silver))
     setText(this.stoneText, formatNumber(player.stones))

@@ -168,6 +168,15 @@ button {
   box-shadow: 0 0 14px rgba(224, 96, 91, 0.45);
 }
 
+.bar.hp.shielded {
+  border-color: rgba(156, 240, 181, 0.75);
+  box-shadow: 0 0 12px rgba(156, 240, 181, 0.45);
+}
+
+.bar.hp.shielded .hp-fill {
+  box-shadow: 0 0 16px rgba(156, 240, 181, 0.85), inset 0 0 8px rgba(220, 255, 235, 0.45);
+}
+
 .qi-fill {
   background: linear-gradient(90deg, #1e6f77, #4fc7c2 55%, #9ff5ec);
   box-shadow: 0 0 14px rgba(79, 199, 194, 0.4);

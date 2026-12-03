@@ -95,6 +95,8 @@ export function createPlayer() {
     permanentBonus: 0,
     pendingBreakthroughBonus: 0,
     pendingBreakthroughChance: 0,
+    shield: 0,
+    shieldTimer: 0,
     buffs: { surge: 0, jade: 0 },
     bounty: null,
     quest: null,
