@@ -5,10 +5,12 @@ import {
 } from './data.js'
 import {
   createPlayer, loadGame, saveGame, clearSave,
-  maxHpOf, speedOf, qiMaxOf, breakthrough,
+  maxHpOf, speedOf, breakthrough,
   useItem as useItemState, upgradeSword as upgradeSwordState, temperSword as temperSwordState,
-  gatherMultOf, gainQi, addQi, meditationRateOf, craft as craftState,
+  gatherMultOf, addQi, meditationRateOf, craft as craftState,
   acceptBounty as acceptBountyState, claimBounty as claimBountyState, recordBountyKill,
+  acceptQuest as acceptQuestState, recordQuestKill as recordQuestKillState, claimQuest as claimQuestState,
+  upgradeArmor as upgradeArmorState, canUpgradeArmor, upgradeJade as upgradeJadeState, canUpgradeJade,
 } from './state.js'
 import { createZone, resolveCircle, nearestInteractable } from './world.js'
 import {
@@ -228,6 +230,47 @@ function doCraft(recipeId) {
   return result
 }
 
+function doQuest() {
+  const player = game.player
+  const zone = ZONES[player.zone]
+  const quest = player.quest
+  if (!quest) {
+    const result = acceptQuestState(player, player.zone, zone?.boss?.type)
+    if (result.ok) {
+      playSfx('shrine')
+      saveGame(player)
+    }
+    return result
+  }
+  if (quest.have < quest.need) {
+    return { ok: false, message: 'The Guardian has not fallen yet.' }
+  }
+  const result = claimQuestState(player)
+  if (result.ok) {
+    playSfx('gather')
+    saveGame(player)
+  }
+  return result
+}
+
+function doUpgradeArmor() {
+  const result = upgradeArmorState(game.player)
+  if (result.ok) {
+    playSfx('shieldBreak')
+    saveGame(game.player)
+  }
+  return result
+}
+
+function doUpgradeJade() {
+  const result = upgradeJadeState(game.player)
+  if (result.ok) {
+    playSfx('shieldBreak')
+    saveGame(game.player)
+  }
+  return result
+}
+
 function doAcceptBounty() {
   const result = acceptBountyState(game.player)
   if (result.ok) {
@@ -345,6 +388,11 @@ function doInteract() {
     startMeditation()
     return
   }
+  if (near.kind === 'npc') {
+    const result = doQuest()
+    if (result && !result.ok) ui?.toast(result.message, 'danger')
+    return
+  }
   if (near.kind === 'shrine') {
     playSfx('shrine')
     ui?.openTravel()
@@ -353,14 +401,7 @@ function doInteract() {
   const node = near.obj
   if (!node.active) return
   const player = game.player
-  if (node.type === 'qi') {
-    const gained = gainQi(player, node.amount)
-    const full = player.qi >= qiMaxOf(player) - 0.01
-    ui?.toast(`+${formatNumber(Math.round(gained))} Spirit Qi${full ? ' — qi is full' : ''}`, 'jade')
-    burstParticles(game, node.x, node.y, 22, '#9cf7e6', {
-      speed: 90, life: 1, lift: 40, size: 4, gravity: -40,
-    })
-  } else if (node.type === 'herb') {
+  if (node.type === 'herb') {
     const amount = Math.max(1, Math.round(node.amount * gatherMultOf(player)))
     player.inventory[node.item] = (player.inventory[node.item] || 0) + amount
     ui?.toast(`+${formatNumber(amount)} ${ITEMS[node.item]?.name || 'Spirit Herb'}`, 'jade')
@@ -719,6 +760,8 @@ function boot() {
     useItem: doUseItem,
     upgradeSword: doUpgradeSword,
     temperSword: doTemperSword,
+    upgradeArmor: doUpgradeArmor,
+    upgradeJade: doUpgradeJade,
     travel: doTravel,
     respawn: doRespawn,
     craft: doCraft,
@@ -735,6 +778,7 @@ function boot() {
     ui.showDeath()
   }
   game.onBossDefeated = enemy => {
+    recordQuestKillState(game.player, enemy.zoneId, enemy.id)
     ui.toast(`${enemy.name} falls.`, 'gold')
     ui.toast(`+${formatNumber(enemy.qi)} Qi · the eastern road opens.`, 'jade')
     saveGame(game.player)

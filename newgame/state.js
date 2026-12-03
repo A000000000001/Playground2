@@ -1,7 +1,7 @@
 // Player state, derived stats, cultivation progression, inventory, and saves.
 
 import {
-  REALMS, SWORDS, ITEMS, ZONES, SAVE_KEY, SAVE_VERSION,
+  REALMS, SWORDS, ARMORS, JADES, ITEMS, ZONES, BOSSES, SAVE_KEY, SAVE_VERSION,
   LEGACY_ZONE_MAP, LEGACY_BOSS_MAP, RECIPES, BOUNTY_BASE,
   TEMPER_COST, TEMPER_BONUS, formatNumber, realmOf,
 } from './data.js'
@@ -53,6 +53,8 @@ export function createPlayer() {
     stones: 0,
     swordTier: 0,
     forgeTemper: 0,
+    armorTier: 0,
+    jadeTier: 0,
     inventory: { spirit_herb: 2 },
     discovered: {},
     bosses: {},
@@ -63,6 +65,7 @@ export function createPlayer() {
     pendingBreakthroughBonus: 0,
     buffs: { surge: 0, jade: 0 },
     bounty: null,
+    quest: null,
     flight: false,
     meditating: false,
   }
@@ -74,7 +77,8 @@ export function createPlayer() {
 
 export function maxHpOf(player) {
   const realm = REALMS[realmIndex(player)]
-  return Math.max(1, Math.round(100 * realm.hp * stageScale(player) * permanentScale(player) * demigodScale(player)))
+  const armor = ARMORS[clamp(Number(player.armorTier) | 0, 0, ARMORS.length - 1)] || ARMORS[0]
+  return Math.max(1, Math.round(100 * realm.hp * stageScale(player) * permanentScale(player) * demigodScale(player)) + armor.bonus)
 }
 
 export function atkOf(player) {
@@ -94,7 +98,8 @@ export function speedOf(player) {
 export function qiMaxOf(player) {
   const realm = REALMS[realmIndex(player)]
   const stage = realm.stageFree ? 1 : 1 + stageIndex(player) * 0.35
-  return Math.max(1, Math.round(realm.qiMax * stage * demigodScale(player)))
+  const jade = JADES[clamp(Number(player.jadeTier) | 0, 0, JADES.length - 1)] || JADES[0]
+  return Math.max(1, Math.round(realm.qiMax * stage * demigodScale(player)) + jade.bonus)
 }
 
 export function qiAbsorbOf(player) {
@@ -332,6 +337,86 @@ export function temperSword(player) {
   }
 }
 
+// ── armor ─────────────────────────────────────────────────────────────────────
+
+export function armorOf(player) {
+  return ARMORS[clamp(Number(player.armorTier) | 0, 0, ARMORS.length - 1)] || ARMORS[0]
+}
+
+export function armorUpgradeCost(player) {
+  const next = ARMORS[player.armorTier + 1]
+  if (!next || !next.cost) return null
+  const scale = forgeCostScale(player)
+  const out = {}
+  for (const [id, need] of Object.entries(next.cost)) {
+    out[id] = Math.max(1, Math.ceil(need * scale))
+  }
+  return out
+}
+
+export function canUpgradeArmor(player) {
+  const cost = armorUpgradeCost(player)
+  if (!cost) return { ok: false, message: 'Your armor has reached its final form.' }
+  for (const [id, need] of Object.entries(cost)) {
+    if (itemCount(player, id) < need) {
+      return { ok: false, message: `Need ${need}× ${ITEMS[id]?.name || id}.` }
+    }
+  }
+  return { ok: true }
+}
+
+export function upgradeArmor(player) {
+  const check = canUpgradeArmor(player)
+  if (!check.ok) return check
+  const cost = armorUpgradeCost(player)
+  for (const [id, need] of Object.entries(cost)) {
+    player.inventory[id] -= need
+    if (player.inventory[id] <= 0) delete player.inventory[id]
+  }
+  player.armorTier += 1
+  return { ok: true, message: `Forged ${ARMORS[player.armorTier].name}.` }
+}
+
+// ── jade equipment ───────────────────────────────────────────────────────────
+
+export function jadeOf(player) {
+  return JADES[clamp(Number(player.jadeTier) | 0, 0, JADES.length - 1)] || JADES[0]
+}
+
+export function jadeUpgradeCost(player) {
+  const next = JADES[player.jadeTier + 1]
+  if (!next || !next.cost) return null
+  const scale = forgeCostScale(player)
+  const out = {}
+  for (const [id, need] of Object.entries(next.cost)) {
+    out[id] = Math.max(1, Math.ceil(need * scale))
+  }
+  return out
+}
+
+export function canUpgradeJade(player) {
+  const cost = jadeUpgradeCost(player)
+  if (!cost) return { ok: false, message: 'Your jade has been perfected.' }
+  for (const [id, need] of Object.entries(cost)) {
+    if (itemCount(player, id) < need) {
+      return { ok: false, message: `Need ${need}× ${ITEMS[id]?.name || id}.` }
+    }
+  }
+  return { ok: true }
+}
+
+export function upgradeJade(player) {
+  const check = canUpgradeJade(player)
+  if (!check.ok) return check
+  const cost = jadeUpgradeCost(player)
+  for (const [id, need] of Object.entries(cost)) {
+    player.inventory[id] -= need
+    if (player.inventory[id] <= 0) delete player.inventory[id]
+  }
+  player.jadeTier += 1
+  return { ok: true, message: `Tempered ${JADES[player.jadeTier].name}.` }
+}
+
 // ── breakthrough ─────────────────────────────────────────────────────────────
 
 function snapshot(player) {
@@ -474,6 +559,48 @@ export function claimBounty(player) {
   }
 }
 
+// ── guardian quests ───────────────────────────────────────────────────────────
+
+export function acceptQuest(player, zoneId, bossId) {
+  const zone = ZONES[zoneId]
+  if (!zone) return { ok: false, message: 'No quest here.' }
+  if (player.quest) return { ok: false, message: 'Finish your current quest first.' }
+  player.quest = { zone: zoneId, bossId, need: 1, have: 0 }
+  const boss = BOSSES[bossId]
+  return { ok: true, message: `Quest accepted — defeat ${boss?.name || 'the Guardian'} of ${zone.name}.` }
+}
+
+export function recordQuestKill(player, zoneId, bossId) {
+  const quest = player.quest
+  if (!quest || quest.zone !== zoneId || quest.bossId !== bossId) return false
+  if (quest.have >= quest.need) return false
+  quest.have += 1
+  return true
+}
+
+export function claimQuest(player) {
+  const quest = player.quest
+  if (!quest) return { ok: false, message: 'No quest to claim.' }
+  const zone = ZONES[quest.zone]
+  if (!zone) {
+    player.quest = null
+    return { ok: false, message: 'That quest is no longer valid.' }
+  }
+  if (quest.have < quest.need) return { ok: false, message: 'The Guardian still stands.' }
+  const demigod = realmIndex(player) === REALMS.length - 1
+  const silver = Math.round(55 * (1 + zone.index * 0.85) * (demigod ? 2 : 1))
+  const oreAmount = 2 * (demigod ? 2 : 1)
+  const crystalAmount = 1 * (demigod ? 2 : 1)
+  addSilver(player, silver)
+  addItem(player, zone.ore, oreAmount)
+  addItem(player, 'spirit_crystal', crystalAmount)
+  player.quest = null
+  return {
+    ok: true,
+    message: `Quest complete — +${formatNumber(silver)} silver, +${oreAmount} ${ITEMS[zone.ore]?.name || 'ore'}, +${crystalAmount} Spirit Crystal.`,
+  }
+}
+
 // ── persistence ──────────────────────────────────────────────────────────────
 
 function storage() {
@@ -507,6 +634,8 @@ export function saveGame(player) {
     stones: player.stones,
     swordTier: player.swordTier,
     forgeTemper: player.forgeTemper,
+    armorTier: player.armorTier || 0,
+    jadeTier: player.jadeTier || 0,
     inventory: player.inventory,
     discovered: player.discovered,
     bosses: player.bosses,
@@ -517,6 +646,7 @@ export function saveGame(player) {
     pendingBreakthroughBonus: player.pendingBreakthroughBonus,
     buffs: player.buffs,
     bounty: player.bounty,
+    quest: player.quest || null,
     flight: !!player.flight,
     meditating: !!player.meditating,
     savedAt: Date.now(),
@@ -594,6 +724,8 @@ export function loadGame() {
       stones: Number.isFinite(data.stones) ? Math.max(0, data.stones) : 0,
       swordTier: clamp(Number(data.swordTier) | 0, 0, SWORDS.length - 1),
       forgeTemper: Math.max(0, Number(data.forgeTemper) | 0),
+      armorTier: clamp(Number(data.armorTier) || 0, 0, ARMORS.length - 1),
+      jadeTier: clamp(Number(data.jadeTier) || 0, 0, JADES.length - 1),
       inventory: data.inventory && typeof data.inventory === 'object' ? { ...data.inventory } : {},
       discovered: migrateDiscovered(data.discovered),
       bosses: migrateBosses(data.bosses),
@@ -607,6 +739,12 @@ export function loadGame() {
         jade: Math.max(0, Number(data.buffs?.jade) || 0),
       },
       bounty: null,
+      quest: (data.quest && typeof data.quest === 'object') ? {
+        zone: typeof data.quest.zone === 'string' ? data.quest.zone : zone,
+        bossId: typeof data.quest.bossId === 'string' ? data.quest.bossId : def.boss?.type,
+        need: Math.max(1, Number(data.quest.need) || 1),
+        have: Math.min(Math.max(0, Number(data.quest.have) || 0), Math.max(1, Number(data.quest.need) || 1)),
+      } : null,
       flight: !!data.flight,
       meditating: !!data.meditating,
     }

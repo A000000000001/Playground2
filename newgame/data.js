@@ -301,6 +301,28 @@ export const SWORDS = [
 export const TEMPER_COST = { primordial_ore: 3, cloud_crystal: 2 }
 export const TEMPER_BONUS = 0.08
 
+// ── equipment ─────────────────────────────────────────────────────────────────
+
+// Armor tiers, mirroring the blade. Each tier adds Max HP to the cultivator.
+export const ARMORS = [
+  { name: 'Wanderer Garb', bonus: 0, desc: 'Cloth of the first pilgrims.' },
+  { name: 'Bamboo Scale', bonus: 60, cost: { spirit_herb: 4 }, desc: 'Scales drawn from the valley bamboo.' },
+  { name: 'Ironwood Plate', bonus: 150, cost: { ironwood_ore: 3, ironwood_bark: 2 }, desc: 'Bark-bound plates from the foothills.' },
+  { name: 'Crimson Plate', bonus: 300, cost: { crimson_ore: 3, ember_leaf: 2 }, desc: 'Riveted plates from the crimson road.' },
+  { name: 'Verdant Carapace', bonus: 540, cost: { verdant_ore: 3, ancient_moss: 2 }, desc: 'Shells threaded with living roots.' },
+  { name: 'Abyssal Shell', bonus: 900, cost: { void_ore: 3, abyss_bloom: 2 }, desc: 'The dark takes the shape of armor.' },
+  { name: 'Cloudsea Shell', bonus: 1300, cost: { cloud_crystal: 3, cloud_lotus: 2 }, desc: 'A shell forged from drifting cloud.' },
+  { name: 'Primordial Shell', bonus: 1800, cost: { primordial_ore: 3, primordial_lotus: 2 }, desc: 'The first shell, older than the sky.' },
+]
+
+// Jade equipment. Each tier adds Max Spirit Qi to the cultivator.
+export const JADES = [
+  { name: 'Mote Jade', bonus: 30, desc: 'A mote of mountain jade that holds one breath of qi.' },
+  { name: 'Lotus Jade', bonus: 90, cost: { spirit_crystal: 2, jade_lotus: 1 }, desc: 'A lotus sealed within jade.' },
+  { name: 'Dragon Jade', bonus: 200, cost: { cloud_crystal: 2, cloud_lotus: 1 }, desc: 'Dragon breath, cold and clear.' },
+  { name: 'Heaven Jade', bonus: 420, cost: { primordial_ore: 2, primordial_lotus: 1 }, desc: 'The heavens pressed their weight into stone.' },
+]
+
 // ── 14 regions ───────────────────────────────────────────────────────────────
 
 const REGION_SPECS = [
@@ -561,24 +583,41 @@ BOSS_SPECS.forEach((spec, index) => {
 function buildZone(index) {
   const spec = REGION_SPECS[index]
   const id = `map${index + 1}`
-  const w = 2400
-  const h = 1800
-  const spawn = { x: 1200, y: 1020 }
-  const shrine = { x: 1120, y: 1100, name: `${spec.name} Wayshrine` }
+  const w = 4800
+  const h = 3600
+  const spawn = { x: 2400, y: 2040 }
+  const shrine = { x: 2240, y: 2200, name: `${spec.name} Wayshrine` }
   const portals = []
   if (index > 0) {
     portals.push({
-      x: 80, y: 900, r: 46, to: `map${index}`, tx: 2220, ty: 900,
+      x: 160, y: 1800, r: 92, to: `map${index}`, tx: 4440, ty: 1800,
       label: REGION_SPECS[index - 1].name,
     })
   }
   if (index < REGION_SPECS.length - 1) {
     portals.push({
-      x: 2320, y: 900, r: 46, to: `map${index + 2}`, tx: 200, ty: 900,
+      x: 4640, y: 1800, r: 92, to: `map${index + 2}`, tx: 400, ty: 1800,
       label: REGION_SPECS[index + 1].name,
       requiresGuardian: spec.boss,
     })
   }
+  const meditation = {
+    x: 1520 + (index % 3) * 92,
+    y: 1400 + (index % 4) * 68,
+    r: 184,
+    name: `${spec.name} Meditation Circle`,
+  }
+  const npc = {
+    x: Math.max(150, Math.round(meditation.x + meditation.r * 0.22)),
+    y: Math.min(h - 150, Math.round(meditation.y - meditation.r * 0.22)),
+    r: 46,
+    name: `${spec.name} Elder`,
+    title: 'Keeper of the Inner Gate',
+  }
+  const landmarks = [
+    { x: 2640, y: 1200, r: 328, kind: spec.landmark, name: spec.landmarkName },
+  ]
+  const boss = { type: spec.boss, x: 3480, y: 1440 }
   return {
     id,
     index,
@@ -600,24 +639,18 @@ function buildZone(index) {
     path: spec.path,
     spawn,
     paths: [
-      [[80, 900], [620, 950], [1200, 1020], [1800, 960], [2320, 900]],
-      [[1200, 1020], [1240, 760], [1320, 600]],
-      [[1240, 760], [1540, 700], [1740, 720]],
+      [[160, 1800], [1240, 1900], [2400, 2040], [3600, 1920], [4640, 1800]],
+      [[2400, 2040], [2480, 1520], [2640, 1200]],
+      [[2480, 1520], [3080, 1400], [3480, 1440]],
     ],
     portals,
     shrines: [shrine],
-    meditation: {
-      x: 760 + (index % 3) * 46,
-      y: 700 + (index % 4) * 34,
-      r: 92,
-      name: `${spec.name} Meditation Circle`,
-    },
-    landmarks: [
-      { x: 1320, y: 600, r: 164, kind: spec.landmark, name: spec.landmarkName },
-    ],
-    boss: { type: spec.boss, x: 1740, y: 720 },
+    meditation,
+    npc,
+    landmarks,
+    boss,
     nodes: {
-      qi: 5 + Math.floor(index * 0.8),
+      qi: 0,
       herb: 8 + Math.floor(index * 0.5),
       ore: 3 + Math.floor(index * 0.35),
     },

@@ -1,13 +1,14 @@
 // DOM interface: HUD, action bar, touch controls, shrine sheets and overlays.
 
 import {
-  ARTS, REALMS, ITEMS, SWORDS, ZONES, ZONE_ORDER, RECIPES, BOSSES, GUARDIAN_IDS,
+  ARTS, REALMS, ITEMS, SWORDS, ARMORS, JADES, ZONES, ZONE_ORDER, RECIPES, BOSSES, GUARDIAN_IDS,
   realmOf, stageOf, realmLabelOf, nextBreakthroughOf, formatNumber,
 } from './data.js'
 import {
   maxHpOf, atkOf, speedOf, qiMaxOf, qiAbsorbOf, itemCount, herbCount, oreCount,
   canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
-  meditationRateOf,
+  meditationRateOf, armorUpgradeCost, canUpgradeArmor, upgradeArmor,
+  canUpgradeJade, jadeUpgradeCost, upgradeJade,
 } from './state.js'
 import { drawMinimap } from './render.js'
 import { isMuted, toggleMuted, playSfx } from './audio.js'
@@ -647,6 +648,74 @@ export class UI {
     }
     content.append(swordBlock)
 
+    // armor
+    const armor = ARMORS[player.armorTier] || ARMORS[0]
+    const nextArmor = ARMORS[player.armorTier + 1]
+    const armorBlock = el('div', 'bag-section')
+    armorBlock.append(el('div', 'bag-section-title', 'EQUIPPED ARMOR'))
+    const armorRow = el('div', 'sword-row')
+    const armorInfo = el('div', 'sword-info')
+    armorInfo.append(
+      el('strong', '', armor.name),
+      el('span', 'small', `${armor.desc}  (+${formatNumber(armor.bonus)} Max HP)`),
+    )
+    armorRow.append(el('div', 'sword-glyph', '🛡'), armorInfo)
+    if (nextArmor) {
+      const upgrade = el('button', 'small-btn', `Forge ${nextArmor.name}`)
+      const cost = armorUpgradeCost(player)
+      const check = canUpgradeArmor(player)
+      const costLine = el('div', 'cost-line')
+      for (const [id, need] of Object.entries(cost || {})) {
+        const have = itemCount(player, id)
+        costLine.append(el('span', `cost-chip ${have >= need ? 'ok' : 'missing'}`, `${ITEMS[id]?.name || id} ${have}/${need}`))
+      }
+      upgrade.disabled = !check.ok
+      upgrade.addEventListener('click', () => {
+        const result = this.actions.upgradeArmor()
+        this.toast(result.message, result.ok ? 'jade' : 'danger')
+        this.renderBag(content)
+      })
+      armorRow.append(upgrade)
+      armorBlock.append(armorRow, costLine)
+    } else {
+      armorBlock.append(armorRow)
+    }
+    content.append(armorBlock)
+
+    // jade
+    const jade = JADES[player.jadeTier] || JADES[0]
+    const nextJade = JADES[player.jadeTier + 1]
+    const jadeBlock = el('div', 'bag-section')
+    jadeBlock.append(el('div', 'bag-section-title', 'EQUIPPED JADES'))
+    const jadeRow = el('div', 'sword-row')
+    const jadeInfo = el('div', 'sword-info')
+    jadeInfo.append(
+      el('strong', '', jade.name),
+      el('span', 'small', `${jade.desc}  (+${formatNumber(jade.bonus)} Max Qi)`),
+    )
+    jadeRow.append(el('div', 'sword-glyph', '❀'), jadeInfo)
+    if (nextJade) {
+      const upgrade = el('button', 'small-btn', `Temper ${nextJade.name}`)
+      const cost = jadeUpgradeCost(player)
+      const check = canUpgradeJade(player)
+      const costLine = el('div', 'cost-line')
+      for (const [id, need] of Object.entries(cost || {})) {
+        const have = itemCount(player, id)
+        costLine.append(el('span', `cost-chip ${have >= need ? 'ok' : 'missing'}`, `${ITEMS[id]?.name || id} ${have}/${need}`))
+      }
+      upgrade.disabled = !check.ok
+      upgrade.addEventListener('click', () => {
+        const result = this.actions.upgradeJade()
+        this.toast(result.message, result.ok ? 'jade' : 'danger')
+        this.renderBag(content)
+      })
+      jadeRow.append(upgrade)
+      jadeBlock.append(jadeRow, costLine)
+    } else {
+      jadeBlock.append(jadeRow)
+    }
+    content.append(jadeBlock)
+
     // inventory
     const inv = el('div', 'bag-section')
     inv.append(el('div', 'bag-section-title', 'PROVISIONS'))
@@ -884,19 +953,21 @@ export class UI {
     } else if (near) {
       this.prompt.classList.remove('hidden')
       if (near.kind === 'node') {
-        setText(this.promptText, `${near.obj.label}  ·  ${near.obj.type === 'qi'
-          ? `+${formatNumber(near.obj.amount)} Qi × absorption`
-          : `+${ITEMS[near.obj.item]?.name || 'resource'}`}`)
+        setText(this.promptText, `${near.obj.label}  ·  +${formatNumber(near.obj.amount)} ${ITEMS[near.obj.item]?.name || 'resource'}`)
       } else if (near.kind === 'meditation') {
         const rate = meditationRateOf(player, ZONES[game.zoneId])
         setText(this.promptText, `Meditate at ${near.obj.name} — +${formatNumber(rate)} Qi/s`)
+      } else if (near.kind === 'npc') {
+        setText(this.promptText, `Speak to ${near.obj.name} — your quest awaits.`)
       } else {
         setText(this.promptText, `Rest at ${near.obj.name} — travel, alchemy & bounties`)
       }
       this.interactBtn.classList.remove('hidden')
       setText(this.interactBtn.lastChild, near.kind === 'node'
         ? 'Gather'
-        : near.kind === 'meditation' ? 'Meditate' : 'Shrine')
+        : near.kind === 'meditation' ? 'Meditate'
+        : near.kind === 'npc' ? 'Quest'
+        : 'Shrine')
     } else {
       this.prompt.classList.add('hidden')
       this.interactBtn.classList.add('hidden')
@@ -908,7 +979,9 @@ export class UI {
     const guardian = guardianId ? BOSSES[guardianId] : null
     const felledCount = GUARDIAN_IDS.filter(id => player.bosses[id]).length
     let objective
-    if (guardian && !player.bosses[guardianId]) {
+    if (player.quest && guardian && !player.bosses[player.quest.bossId]) {
+      objective = `Quest — defeat ${guardian.name}, Guardian of ${zone.name}.`
+    } else if (guardian && !player.bosses[guardianId]) {
       objective = `Defeat ${guardian.name}, Guardian of ${zone.name}, and shatter its qi shield.`
     } else if (zone && zone.index < ZONE_ORDER.length - 1) {
       objective = `The road east is open. Seek ${ZONES[ZONE_ORDER[zone.index + 1]].name}.`
