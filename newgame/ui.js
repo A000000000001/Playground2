@@ -7,6 +7,8 @@ import {
 } from './state.js'
 import { drawMinimap } from './render.js'
 
+const VICTORY_BOSSES = ['jade_serpent', 'sword_wraith', 'sky_roc']
+
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -36,6 +38,7 @@ export class UI {
     this.sheetEl = null
     this.startOpen = true
     this.deathOpen = false
+    this.victoryOpen = false
     this.lastObjective = ''
     this.lastZone = ''
     this.build()
@@ -43,7 +46,7 @@ export class UI {
   }
 
   syncPause() {
-    this.game.paused = this.sheetOpen || this.startOpen || this.deathOpen
+    this.game.paused = this.sheetOpen || this.startOpen || this.deathOpen || this.victoryOpen
   }
 
   build() {
@@ -62,6 +65,7 @@ export class UI {
     this.buildSheet()
     this.buildStart()
     this.buildDeath()
+    this.buildVictory()
   }
 
   // ── HUD ────────────────────────────────────────────────────────────────────
@@ -243,8 +247,10 @@ export class UI {
       e.stopPropagation()
       this.joyActive = true
       this.joyBase.classList.add('active')
-      this.joyZone.setPointerCapture(e.pointerId)
       update(e)
+      try {
+        this.joyZone.setPointerCapture(e.pointerId)
+      } catch { /* capture is a nicety, not a requirement */ }
     })
     this.joyZone.addEventListener('pointermove', update)
     this.joyZone.addEventListener('pointerup', reset)
@@ -333,6 +339,23 @@ export class UI {
     this.root.append(this.deathLayer)
   }
 
+  buildVictory() {
+    this.victoryLayer = el('div', 'start-layer victory-layer hidden')
+    const card = el('div', 'victory-card')
+    card.append(
+      el('div', 'victory-glyph', '☀'),
+      el('h2', '', 'Ascension'),
+      el('p', '', 'The three guardians are fallen and the last veil parts. Your mortal shell burns away like morning mist — what remains is a name the heavens will remember.'),
+    )
+    this.victoryStats = el('div', 'victory-stats')
+    card.append(this.victoryStats)
+    const btn = el('button', 'start-btn primary', 'Continue Wandering')
+    btn.addEventListener('click', () => this.hideVictory())
+    card.append(btn)
+    this.victoryLayer.append(card)
+    this.root.append(this.victoryLayer)
+  }
+
   // ── overlays ───────────────────────────────────────────────────────────────
 
   hideStart() {
@@ -350,6 +373,36 @@ export class UI {
   hideDeath() {
     this.deathOpen = false
     this.deathLayer.classList.add('hidden')
+    this.syncPause()
+  }
+
+  showVictory() {
+    if (this.victoryOpen) return
+    const player = this.game.player
+    const realm = realmOf(player)
+    const total = Math.max(0, Math.round(player.playtime || 0))
+    const mins = Math.floor(total / 60)
+    const secs = total % 60
+    this.victoryOpen = true
+    this.victoryStats.innerHTML = ''
+    const stat = (label, value) => {
+      const row = el('div', 'victory-stat')
+      row.append(el('span', '', label), el('b', '', value))
+      return row
+    }
+    this.victoryStats.append(
+      stat('Final realm', realm.name),
+      stat('Guardians felled', String(VICTORY_BOSSES.length)),
+      stat('Beasts felled', String(player.kills || 0)),
+      stat('Journey', `${mins}m ${String(secs).padStart(2, '0')}s`),
+    )
+    this.victoryLayer.classList.remove('hidden')
+    this.syncPause()
+  }
+
+  hideVictory() {
+    this.victoryOpen = false
+    this.victoryLayer.classList.add('hidden')
     this.syncPause()
   }
 
@@ -607,6 +660,8 @@ export class UI {
       objective = 'Climb Cloud Peak and face the Sky-Splitting Roc at the altar.'
     } else if (player.realm < REALMS.length - 1) {
       objective = `Your dao is not yet complete. Ascend to ${REALMS[REALMS.length - 1].name}.`
+    } else if (player.ascended) {
+      objective = 'You have ascended. Wander the world you once called mortal.'
     } else {
       objective = 'You stand at the summit of the mortal world.'
     }

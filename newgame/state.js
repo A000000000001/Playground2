@@ -19,6 +19,7 @@ export function createPlayer() {
     bosses: {},
     kills: 0,
     playtime: 0,
+    ascended: false,
   }
 }
 
@@ -159,6 +160,7 @@ export function saveGame(player) {
     bosses: player.bosses,
     kills: player.kills,
     playtime: player.playtime,
+    ascended: !!player.ascended,
     savedAt: Date.now(),
   }
   try {
@@ -196,6 +198,7 @@ export function loadGame() {
       bosses: data.bosses && typeof data.bosses === 'object' ? { ...data.bosses } : {},
       kills: Number.isFinite(data.kills) ? Math.max(0, data.kills) : 0,
       playtime: Number.isFinite(data.playtime) ? Math.max(0, data.playtime) : 0,
+      ascended: !!data.ascended,
     }
     player.hp = Number.isFinite(data.hp) && data.hp > 0 ? Math.min(maxHpOf(player), data.hp) : maxHpOf(player)
     player.x = Math.max(60, Math.min(def.w - 60, player.x))

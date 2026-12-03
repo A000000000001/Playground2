@@ -132,6 +132,18 @@ function clampCameraY(y) {
 
 // ── actions ──────────────────────────────────────────────────────────────────
 
+const BOSS_IDS = ['jade_serpent', 'sword_wraith', 'sky_roc']
+
+function checkVictory() {
+  const player = game.player
+  if (!player || player.ascended) return
+  if (player.realm < REALMS.length - 1) return
+  if (!BOSS_IDS.every(id => player.bosses[id])) return
+  player.ascended = true
+  saveGame(player)
+  ui?.showVictory()
+}
+
 function doBreakthrough() {
   if (!game.started || game.dead) return { ok: false, message: 'Not now.' }
   const player = game.player
@@ -144,6 +156,7 @@ function doBreakthrough() {
     game.shake = Math.max(game.shake, 16)
     player.invuln = Math.max(player.invuln, 0.8)
     saveGame(player)
+    checkVictory()
   }
   return result
 }
@@ -408,13 +421,22 @@ function update(dt) {
     }
   }
 
-  // wayshrine discovery
+  // wayshrine discovery and sanctuary
+  game.safe = false
   for (const shrine of game.world.def.shrines) {
-    if (player.discovered[game.zoneId]) break
-    if (Math.hypot(player.x - shrine.x, player.y - shrine.y) < 170) {
+    const dist = Math.hypot(player.x - shrine.x, player.y - shrine.y)
+    if (dist < 190) game.safe = true
+    if (!player.discovered[game.zoneId] && dist < 170) {
       player.discovered[game.zoneId] = true
       ui?.toast(`${shrine.name} remembered. Fast travel unlocked.`, 'gold')
       saveGame(player)
+    }
+  }
+  if (game.safe && player.hp > 0 && player.hp < maxHpOf(player)) {
+    player.hp = Math.min(maxHpOf(player), player.hp + maxHpOf(player) * 0.035 * dt)
+    if (Math.random() < dt * 3) {
+      burstParticles(game, player.x + (Math.random() - 0.5) * 34, player.y + (Math.random() - 0.5) * 26,
+        1, '#9cf0b5', { speed: 30, life: 0.9, lift: 26, size: 2.4, gravity: -16 })
     }
   }
 
@@ -513,6 +535,7 @@ function boot() {
     ui.toast(`${enemy.name} falls.`, 'gold')
     ui.toast(`+${enemy.qi} Qi · the path opens.`, 'jade')
     saveGame(game.player)
+    checkVictory()
   }
 
   document.addEventListener('visibilitychange', () => {
