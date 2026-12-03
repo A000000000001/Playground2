@@ -1,6 +1,7 @@
 // Canvas renderer: painterly 2D world, entities, effects and minimap.
 
 import { REALMS } from './data.js'
+import { qiRequirementOf } from './state.js'
 
 const TAU = Math.PI * 2
 
@@ -1772,10 +1773,11 @@ function drawPlayer(ctx, game) {
   const realmIndex = Math.max(0, Math.min(REALMS.length - 1, p.realm | 0))
   const stageRank = realm.stageFree ? Math.max(0, (p.demigodTier | 0) - 1) : Math.max(0, p.stage | 0)
   const auraPower = (realm.auraPower || 0.4) + stageRank * 0.025
-  if (realmIndex > 0 || p.qi >= (realm.qiMax || 1) * 0.9) {
+  const qiNeed = qiRequirementOf(p)
+  if (realmIndex > 0 || p.qi >= qiNeed * 0.9) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
-    const qiPct = Math.min(1, p.qi / Math.max(1, realm.qiMax))
+    const qiPct = Math.min(1, p.qi / Math.max(1, qiNeed))
     const intensity = 0.18 + auraPower * 0.3 + qiPct * 0.14
     const rings = 1 + Math.min(6, realmIndex)
     for (let i = 0; i < rings; i++) {

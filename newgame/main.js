@@ -572,7 +572,7 @@ function update(dt) {
   // Meditation draws ambient qi continuously until you rise.
   if (player.meditating) {
     const rate = meditationRateOf(player, game.world.def)
-    const gained = addQi(player, rate * dt, true)
+    const gained = addQi(player, rate * dt)
     game.meditationTick = (game.meditationTick || 0) + dt
     game.meditationShown = (game.meditationShown || 0) + gained
     if (game.meditationTick >= 1) {

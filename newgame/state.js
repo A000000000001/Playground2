@@ -24,14 +24,32 @@ function demigodTier(player) {
   return Math.max(1, Number(player.demigodTier) | 0 || 1)
 }
 
-function demigodScale(player) {
-  return realmIndex(player) === REALMS.length - 1
-    ? Math.pow(1.26, demigodTier(player) - 1)
-    : 1
+// Every minor breakthrough is a permanent +10% to all combat stats, and every
+// major realm breakthrough is a permanent +25%. Growth is cumulative across
+// realms, so it never resets when you enter a new heaven.
+const BASE_HP = 100
+const BASE_ATK = 14
+const BASE_QI = 120
+const STAGE_GROWTH = 1.10
+const REALM_GROWTH = 1.25
+const SPEED_GROWTH_EXP = 0.1
+const SPEED_GROWTH_CAP = 2.2
+
+function stageBreakthroughs(player) {
+  const realm = REALMS[realmIndex(player)]
+  const completed = realmIndex(player) * 2
+  return realm.stageFree ? completed : completed + stageIndex(player)
 }
 
-function stageScale(player) {
-  return Math.pow(1.1, stageIndex(player))
+function realmBreakthroughs(player) {
+  const realm = REALMS[realmIndex(player)]
+  const extraTiers = realm.stageFree ? Math.max(0, demigodTier(player) - 1) : 0
+  return realmIndex(player) + extraTiers
+}
+
+export function breakthroughScaleOf(player) {
+  return Math.pow(STAGE_GROWTH, stageBreakthroughs(player))
+    * Math.pow(REALM_GROWTH, realmBreakthroughs(player))
 }
 
 function permanentScale(player) {
@@ -76,40 +94,40 @@ export function createPlayer() {
 // ── derived stats ────────────────────────────────────────────────────────────
 
 export function maxHpOf(player) {
-  const realm = REALMS[realmIndex(player)]
   const armor = ARMORS[clamp(Number(player.armorTier) | 0, 0, ARMORS.length - 1)] || ARMORS[0]
-  return Math.max(1, Math.round(100 * realm.hp * stageScale(player) * permanentScale(player) * demigodScale(player)) + armor.bonus)
+  return Math.max(1, Math.round(BASE_HP * breakthroughScaleOf(player) * permanentScale(player)) + armor.bonus)
 }
 
 export function atkOf(player) {
-  const realm = REALMS[realmIndex(player)]
   const sword = SWORDS[clamp(Number(player.swordTier) | 0, 0, SWORDS.length - 1)] || SWORDS[0]
   const temper = 1 + Math.max(0, Number(player.forgeTemper) || 0) * TEMPER_BONUS
-  return Math.max(1, Math.round(
-    (14 * realm.atk + sword.bonus) * stageScale(player) * permanentScale(player) * demigodScale(player) * temper,
-  ))
+  return Math.max(1,
+    (BASE_ATK + sword.bonus) * breakthroughScaleOf(player) * permanentScale(player) * temper,
+  )
 }
 
 export function speedOf(player) {
   const realm = REALMS[realmIndex(player)]
-  return realm.speed * (player.flight ? 1.45 : 1)
+  // Movement grows more slowly than combat stats so the doubled maps stay
+  // readable and touch controls stay precise.
+  const growth = Math.min(SPEED_GROWTH_CAP, Math.pow(breakthroughScaleOf(player), SPEED_GROWTH_EXP))
+  return realm.speed * growth * (player.flight ? 1.45 : 1)
 }
 
-export function qiMaxOf(player) {
-  const realm = REALMS[realmIndex(player)]
-  const stage = realm.stageFree ? 1 : 1 + stageIndex(player) * 0.35
-  const jade = JADES[clamp(Number(player.jadeTier) | 0, 0, JADES.length - 1)] || JADES[0]
-  return Math.max(1, Math.round(realm.qiMax * stage * demigodScale(player)) + jade.bonus)
+// Qi has no maximum. This is only the amount needed to attempt the next
+// breakthrough; Qi above it is kept, never clipped.
+export function qiRequirementOf(player) {
+  return Math.max(1, Math.round(BASE_QI * breakthroughScaleOf(player)))
 }
 
 export function qiAbsorbOf(player) {
-  const realm = REALMS[realmIndex(player)]
   const surge = player.buffs && player.buffs.surge > 0 ? 2 : 1
-  return realm.qi * demigodScale(player) * surge
+  const jade = JADES[clamp(Number(player.jadeTier) | 0, 0, JADES.length - 1)] || JADES[0]
+  return breakthroughScaleOf(player) * permanentScale(player) * (1 + (jade.absorb || 0)) * surge
 }
 
 export function artPowerOf(player) {
-  return REALMS[realmIndex(player)].art * demigodScale(player)
+  return breakthroughScaleOf(player) * permanentScale(player)
 }
 
 export function artCooldownOf(player, base) {
@@ -117,29 +135,28 @@ export function artCooldownOf(player, base) {
 }
 
 export function gatherMultOf(player) {
-  return REALMS[realmIndex(player)].gather
+  return breakthroughScaleOf(player) * permanentScale(player)
 }
 
 export function damageTakenMult(player) {
   return player.buffs && player.buffs.jade > 0 ? 0.7 : 1
 }
 
-// Meditation draws ambient qi continuously. The rate scales with your qi
-// capacity, the region's richness, and Spirit Surge, so it stays useful from
-// the first valley to the Primordial Throne.
+// Meditation draws ambient qi continuously. The rate scales with the next
+// breakthrough requirement, the region's richness, jade, and Spirit Surge, so
+// it stays useful from the first valley to the Primordial Throne.
 export function meditationRateOf(player, zone) {
   const zoneIndex = Math.max(0, Number(zone?.index) | 0)
   const zoneBonus = 1 + zoneIndex * 0.03
   const surge = player.buffs && player.buffs.surge > 0 ? 2 : 1
-  return Math.max(1, qiMaxOf(player) * 0.02 * zoneBonus * surge)
+  const jade = JADES[clamp(Number(player.jadeTier) | 0, 0, JADES.length - 1)] || JADES[0]
+  return Math.max(1, qiRequirementOf(player) * 0.02 * zoneBonus * surge * (1 + (jade.absorb || 0)))
 }
 
-export function addQi(player, amount, uncapped = false) {
-  const max = qiMaxOf(player)
+// Qi is uncapped. It can rise forever from meditation, kills, and herbs.
+export function addQi(player, amount) {
   const before = player.qi
-  player.qi = uncapped
-    ? Math.max(0, player.qi + amount)
-    : Math.min(max, player.qi + amount)
+  player.qi = Math.max(0, player.qi + amount)
   return player.qi - before
 }
 
@@ -219,8 +236,7 @@ export function useItem(player, id) {
   if (item.kind !== 'herb') return { ok: false, message: 'That cannot be used.' }
 
   const max = maxHpOf(player)
-  const qiMax = qiMaxOf(player)
-  if (player.hp >= max && (!item.qi || player.qi >= qiMax)) {
+  if (player.hp >= max && !item.qi) {
     return { ok: false, message: 'You are already whole.' }
   }
   player.inventory[id] = have - 1
@@ -426,6 +442,7 @@ function snapshot(player) {
     qi: qiAbsorbOf(player),
     art: artPowerOf(player),
     gather: gatherMultOf(player),
+    speed: speedOf(player),
   }
 }
 
@@ -438,8 +455,9 @@ function statLine(label, before, after) {
 export function breakthrough(player) {
   const realmIdx = realmIndex(player)
   const realm = REALMS[realmIdx]
-  if (player.qi < qiMaxOf(player) - 0.0001) {
-    return { ok: false, message: 'Your qi is not yet full.' }
+  const qiCost = qiRequirementOf(player)
+  if (player.qi < qiCost - 0.0001) {
+    return { ok: false, message: 'Your qi has not yet reached the breakthrough threshold.' }
   }
 
   const before = snapshot(player)
@@ -451,7 +469,7 @@ export function breakthrough(player) {
     kind = 'demigod'
     player.demigodTier = demigodTier(player) + 1
     label = `Demigod +${player.demigodTier}`
-    perk = 'Sovereign Qi Mastery +26% — all stats, Qi absorption, and Art power rise again.'
+    perk = 'Sovereign Qi Mastery +25% — all stats, Qi absorption, and Art power rise again.'
     player.stage = 0
   } else if ((Number(player.stage) | 0) < 2) {
     kind = 'stage'
@@ -477,22 +495,20 @@ export function breakthrough(player) {
   }
 
   const after = snapshot(player)
-  player.qi = 0
+  // Spend only the threshold; surplus Qi is never clipped.
+  player.qi = Math.max(0, player.qi - qiCost)
   player.hp = maxHpOf(player)
 
-  const lines = []
-  if (kind === 'stage') {
-    lines.push('ATK +10%', 'Max HP +10%', 'HP fully restored', 'Qi aura surged')
-  } else {
-    lines.push(
-      statLine('ATK', before.atk, after.atk),
-      statLine('Max HP', before.hp, after.hp),
-      statLine('Qi absorption', before.qi, after.qi),
-      statLine('Art power', before.art, after.art),
-    )
-    const gathered = Math.round((after.gather / Math.max(0.0001, before.gather) - 1) * 100)
-    if (gathered > 0) lines.push(`Gathering +${gathered}%`)
-  }
+  const lines = [
+    statLine('ATK', before.atk, after.atk),
+    statLine('Max HP', before.hp, after.hp),
+    statLine('Qi absorption', before.qi, after.qi),
+    statLine('Art power', before.art, after.art),
+    statLine('Gathering', before.gather, after.gather),
+  ]
+  const speedLine = statLine('Move speed', before.speed, after.speed)
+  if (!speedLine.endsWith('×1.00')) lines.push(speedLine)
+  if (kind === 'stage') lines.push('HP fully restored', 'Qi aura surged')
   if (pillApplied > 0) {
     lines.push(`Breakthrough Pill: +${Math.round(pillApplied * 100)}% permanent stats`)
   }
@@ -758,8 +774,7 @@ export function loadGame() {
       }
     }
 
-    // Meditation Qi is intentionally uncapped, so preserve every saved point.
-    // Normal Qi gains remain capped by addQi/gainQi; only meditation continues above the cap.
+    // Qi is uncapped, so preserve every saved point exactly.
     player.qi = Math.max(0, player.qi)
     player.hp = Number.isFinite(data.hp) && data.hp > 0 ? Math.min(maxHpOf(player), data.hp) : maxHpOf(player)
     player.x = Math.max(60, Math.min(def.w - 60, player.x))
