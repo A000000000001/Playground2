@@ -2,29 +2,183 @@
 // Pure data, no DOM access.
 
 export const SAVE_KEY = 'nine-heavens-wild-qi-save-v1'
+export const SAVE_VERSION = 2
+export const MUTE_KEY = 'nine-heavens-wild-qi-muted'
+export const STAGES = ['Early', 'Mid', 'Peak']
+
+// ── 14 realms ────────────────────────────────────────────────────────────────
+// atk/hp/qi/art/gather are cumulative multipliers at the Early stage of the
+// realm. Every minor stage then adds its own ×1.1 to ATK and Max HP.
 
 export const REALMS = [
   {
-    name: 'Qi Condensation', short: 'Qi Condensation', qiMax: 120, hpMult: 1, atkMult: 1, speed: 236,
-    aura: '#7fe3d4', glyph: '☯', note: 'The first breath of the heavens.',
+    name: 'Initiate', short: 'Initiate', glyph: '☯', qiMax: 120, speed: 236,
+    atk: 1, hp: 1, qi: 1, art: 1, cd: 1, gather: 1,
+    aura: '#7fe3d4', auraPower: 0.34,
+    note: 'The first breath of the heavens.',
+    perk: 'The journey begins. Draw qi, temper the body, and walk the mortal road.',
   },
   {
-    name: 'Foundation Establishment', short: 'Foundation', qiMax: 280, hpMult: 1.38, atkMult: 1.3, speed: 250,
-    aura: '#8fd4ff', glyph: '❖', note: 'The body becomes a vessel of spirit qi.',
+    name: 'Adept', short: 'Adept', glyph: '❖', qiMax: 280, speed: 240,
+    atk: 1.35, hp: 1.35, qi: 1.25, art: 1.05, cd: 1, gather: 1,
+    aura: '#8fd4ff', auraPower: 0.42,
+    note: 'The body becomes a vessel of spirit qi.',
+    perk: 'Spirit Qi Absorption +25% from springs, herbs, and kills.',
   },
   {
-    name: 'Core Formation', short: 'Core', qiMax: 520, hpMult: 1.76, atkMult: 1.6, speed: 264,
-    aura: '#ffe27a', glyph: '✦', note: 'A golden core turns within the dantian.',
+    name: 'Master', short: 'Master', glyph: '✦', qiMax: 520, speed: 246,
+    atk: 1.8, hp: 1.85, qi: 1.5, art: 1.1, cd: 1, gather: 1,
+    aura: '#ffe27a', auraPower: 0.5,
+    note: 'A golden core turns within the dantian.',
+    perk: 'Spirit Sword Flight — toggle +45% movement speed with a glowing sword trail.',
   },
   {
-    name: 'Nascent Soul', short: 'Nascent Soul', qiMax: 900, hpMult: 2.14, atkMult: 1.9, speed: 278,
-    aura: '#c69bff', glyph: '✧', note: 'A soul-embryo walks beside the flesh.',
+    name: 'Grandmaster', short: 'Grandmaster', glyph: '✧', qiMax: 900, speed: 252,
+    atk: 2.4, hp: 2.5, qi: 1.8, art: 1.375, cd: 0.85, gather: 1,
+    aura: '#ffb37a', auraPower: 0.58,
+    note: 'A soul-embryo walks beside the flesh.',
+    perk: 'Cultivation Art damage +25% and Art cooldowns 15% faster.',
   },
   {
-    name: 'Immortal Ascension', short: 'Immortal', qiMax: 1500, hpMult: 2.52, atkMult: 2.2, speed: 292,
-    aura: '#ffb37a', glyph: '☀', note: 'The mortal shell can barely hold the light.',
+    name: 'Ascendant', short: 'Ascendant', glyph: '☀', qiMax: 1500, speed: 258,
+    atk: 3.2, hp: 3.35, qi: 2.15, art: 1.55, cd: 0.83, gather: 1.1,
+    aura: '#c69bff', auraPower: 0.64,
+    note: 'The mortal shell can barely hold the light.',
+    perk: 'Ascendant Vitality — all cultivation multipliers escalate.',
+  },
+  {
+    name: 'Harmonized', short: 'Harmonized', glyph: '✿', qiMax: 2200, speed: 264,
+    atk: 4.3, hp: 4.5, qi: 2.6, art: 1.85, cd: 0.81, gather: 1.2,
+    aura: '#9cf0b5', auraPower: 0.7,
+    note: 'Breath, blade, and heaven move as one.',
+    perk: 'Harmonic Flow — stronger qi absorption, arts, and gathering.',
+  },
+  {
+    name: 'Verdant', short: 'Verdant', glyph: '❀', qiMax: 3200, speed: 270,
+    atk: 5.8, hp: 6.1, qi: 3.15, art: 2.2, cd: 0.79, gather: 1.4,
+    aura: '#7dffb0', auraPower: 0.76,
+    note: 'Life qi blooms beneath every step.',
+    perk: 'Verdant Bounty — herb and ore gathering yields rise substantially.',
+  },
+  {
+    name: 'Mythic', short: 'Mythic', glyph: '⚔', qiMax: 4500, speed: 276,
+    atk: 7.8, hp: 8.2, qi: 3.8, art: 2.6, cd: 0.77, gather: 1.6,
+    aura: '#d4a8ff', auraPower: 0.82,
+    note: 'Your legend is older than the sects.',
+    perk: 'Mythic Edge — every strike carries the weight of story.',
+  },
+  {
+    name: 'Sovereign', short: 'Sovereign', glyph: '✹', qiMax: 6200, speed: 282,
+    atk: 10.5, hp: 11, qi: 4.6, art: 3.1, cd: 0.75, gather: 1.8,
+    aura: '#ff8a5c', auraPower: 0.88,
+    note: 'The world bends its knee to your dao.',
+    perk: 'Sovereign Domain — enemies falter before your presence.',
+  },
+  {
+    name: 'Celestial', short: 'Celestial', glyph: '✦', qiMax: 8500, speed: 288,
+    atk: 14, hp: 14.8, qi: 5.6, art: 3.7, cd: 0.73, gather: 2,
+    aura: '#9ad8ff', auraPower: 0.94,
+    note: 'Starlight threads the meridians.',
+    perk: 'Celestial Radiance — qi and power flow without ceasing.',
+  },
+  {
+    name: 'Empyrean', short: 'Empyrean', glyph: '☇', qiMax: 11500, speed: 294,
+    atk: 19, hp: 20, qi: 6.8, art: 4.4, cd: 0.71, gather: 2.2,
+    aura: '#c9b3ff', auraPower: 1,
+    note: 'Thunder answers before the command is spoken.',
+    perk: 'Empyrean Thunder — immense art power and faster cooldowns.',
+  },
+  {
+    name: 'Immortal', short: 'Immortal', glyph: '☾', qiMax: 15500, speed: 300,
+    atk: 25, hp: 27, qi: 8.2, art: 5.2, cd: 0.69, gather: 2.4,
+    aura: '#ffd0a1', auraPower: 1.06,
+    note: 'Death is a door you no longer need.',
+    perk: 'Immortal Shell — your body is a law unto itself.',
+  },
+  {
+    name: 'Transcendent', short: 'Transcendent', glyph: '☁', qiMax: 21000, speed: 306,
+    atk: 34, hp: 36, qi: 10, art: 6.2, cd: 0.67, gather: 2.6,
+    aura: '#b9f0ff', auraPower: 1.12,
+    note: 'The mortal world grows thin and distant.',
+    perk: 'Transcendent Step — the heavens can no longer measure you.',
+  },
+  {
+    name: 'Demigod', short: 'Demigod', glyph: '♛', qiMax: 28000, speed: 312,
+    atk: 44.2, hp: 46.8, qi: 13, art: 8.1, cd: 0.62, gather: 5.2,
+    aura: '#ffe9ad', auraPower: 1.2, stageFree: true,
+    note: 'Half mortal, half heaven, and wholly sovereign.',
+    perk: 'Sovereign Qi Mastery — all stats +30%, gathering and forging ×2, and +26% scaling per Demigod advance.',
   },
 ]
+
+// ── number formatting ────────────────────────────────────────────────────────
+
+const SUFFIXES = [
+  ['Qa', 1e18],
+  ['T', 1e12],
+  ['B', 1e9],
+  ['M', 1e6],
+  ['K', 1e3],
+]
+
+function trimDecimal(value) {
+  return value >= 100 ? `${Math.round(value)}` : value >= 10 ? value.toFixed(1).replace(/\.0$/, '') : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+export function formatNumber(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '∞'
+  const abs = Math.abs(n)
+  if (abs < 1000) {
+    if (Number.isInteger(n)) return String(n)
+    return n.toFixed(1).replace(/\.0$/, '')
+  }
+  if (abs >= 1e21) return n.toExponential(2).replace('e+', 'e')
+  for (const [suffix, size] of SUFFIXES) {
+    if (abs >= size) return `${trimDecimal(n / size)}${suffix}`
+  }
+  return String(Math.round(n))
+}
+
+export function formatPercent(value, digits = 0) {
+  return `${(value * 100).toFixed(digits).replace(/\.0$/, '')}%`
+}
+
+// ── realm helpers ────────────────────────────────────────────────────────────
+
+export function realmOf(player) {
+  const index = Math.max(0, Math.min(REALMS.length - 1, player?.realm | 0))
+  return REALMS[index]
+}
+
+export function stageOf(player) {
+  if (realmOf(player).stageFree) return Math.max(1, player?.demigodTier | 0 || 1)
+  return Math.max(0, Math.min(2, player?.stage | 0))
+}
+
+export function realmLabelOf(player) {
+  const realm = realmOf(player)
+  if (realm.stageFree) return `${realm.name} +${Math.max(1, player?.demigodTier | 0 || 1)}`
+  return `${realm.name} · ${STAGES[stageOf(player)]}`
+}
+
+export function nextBreakthroughOf(player) {
+  const realm = realmOf(player)
+  const stage = stageOf(player)
+  if (realm.stageFree) {
+    return { kind: 'demigod', label: `Demigod +${stage + 1}`, realm: realm.name, stage: `+${stage + 1}` }
+  }
+  if (stage < 2) {
+    return { kind: 'stage', label: `${realm.name} · ${STAGES[stage + 1]}`, realm: realm.name, stage: STAGES[stage + 1] }
+  }
+  const next = REALMS[Math.min(REALMS.length - 1, (player.realm | 0) + 1)]
+  if (next.stageFree) {
+    return { kind: 'realm', label: `${next.name} +1`, realm: next.name, stage: '+1' }
+  }
+  return { kind: 'realm', label: `${next.name} · Early`, realm: next.name, stage: 'Early' }
+}
+
+// ── cultivation arts ─────────────────────────────────────────────────────────
 
 export const ARTS = [
   {
@@ -49,164 +203,442 @@ export const ARTS = [
   },
 ]
 
-export const ITEMS = {
-  spirit_herb: { name: 'Spirit Herb', kind: 'herb', heal: 32, qi: 0, color: '#8fd47a', desc: 'Restores 32 HP.' },
-  jade_herb: { name: 'Jade Herb', kind: 'herb', heal: 64, qi: 0, color: '#7fe3b0', desc: 'Restores 64 HP.' },
-  cloud_lotus: { name: 'Cloud Lotus', kind: 'herb', heal: 0.55, qi: 45, color: '#bfe1ff', desc: 'Restores 55% HP and 45 Qi.' },
-  iron_ore: { name: 'Iron Ore', kind: 'mat', color: '#a8adb8', desc: 'Refines into sword steel.' },
-  spirit_crystal: { name: 'Spirit Crystal', kind: 'mat', color: '#c9a8ff', desc: 'Hums with refined qi.' },
+// ── items ────────────────────────────────────────────────────────────────────
+
+function herb(name, heal, color, tier, desc, qi = 0) {
+  return { name, kind: 'herb', heal, qi, color, tier, desc }
 }
+
+function mat(name, color, tier, desc) {
+  return { name, kind: 'mat', color, tier, desc }
+}
+
+export const ITEMS = {
+  // legacy herbs kept forever for save compatibility
+  spirit_herb: herb('Spirit Herb', 32, '#8fd47a', 1, 'Restores 32 HP.'),
+  jade_herb: herb('Jade Herb', 64, '#7fe3b0', 2, 'Restores 64 HP.'),
+  cloud_lotus: herb('Cloud Lotus', 0.55, '#bfe1ff', 13, 'Restores 55% HP and 45 Qi.', 45),
+
+  marsh_reed: herb('Marsh Reed', 0.3, '#7fc9b0', 2, 'Restores 30% HP.'),
+  ironwood_bark: herb('Ironwood Bark', 0.34, '#c9a46a', 3, 'Restores 34% HP.'),
+  ember_leaf: herb('Ember Leaf', 0.38, '#ff8a5c', 4, 'Restores 38% HP.'),
+  windbloom: herb('Windbloom', 0.42, '#ffe08a', 5, 'Restores 42% HP.'),
+  jade_lotus: herb('Jade Lotus', 0.46, '#7fffd0', 6, 'Restores 46% HP and 30 Qi.', 30),
+  ancient_moss: herb('Ancient Moss', 0.5, '#8fd47a', 7, 'Restores 50% HP.'),
+  ruin_blossom: herb('Ruin Blossom', 0.52, '#c9b27a', 8, 'Restores 52% HP.'),
+  cinder_root: herb('Cinder Root', 0.54, '#ff7a4a', 9, 'Restores 54% HP.'),
+  starfall_daisy: herb('Starfall Daisy', 0.56, '#9ad8ff', 10, 'Restores 56% HP.'),
+  thunder_herb: herb('Thunder Herb', 0.58, '#c9b3ff', 11, 'Restores 58% HP.'),
+  abyss_bloom: herb('Abyss Bloom', 0.6, '#ff5a7a', 12, 'Restores 60% HP.'),
+  primordial_lotus: herb('Primordial Lotus', 0.8, '#ffe9ad', 14, 'Restores 80% HP and 200 Qi.', 200),
+
+  // legacy ores kept forever for save compatibility
+  iron_ore: mat('Iron Ore', '#a8adb8', 1, 'Refines into sword steel.'),
+  spirit_crystal: mat('Spirit Crystal', '#c9a8ff', 8, 'Hums with refined qi.'),
+
+  bog_iron: mat('Bog Iron', '#7fa89a', 2, 'Dense ore drawn from black water.'),
+  ironwood_ore: mat('Ironwood Ore', '#b09060', 3, 'Bark-bound metal from the foothills.'),
+  crimson_ore: mat('Crimson Ore', '#c95a4a', 4, 'Warm to the touch and faintly red.'),
+  gale_ore: mat('Gale Ore', '#d8c48a', 5, 'Wind-polished stone with an iron core.'),
+  lake_crystal: mat('Lake Crystal', '#7fe3d4', 6, 'A clear stone full of slow water qi.'),
+  verdant_ore: mat('Verdant Ore', '#7fc98a', 7, 'Ore threaded with living roots.'),
+  obsidian_ore: mat('Obsidian Ore', '#b04a3a', 9, 'Volcanic glass that remembers fire.'),
+  starlight_ore: mat('Starlight Ore', '#9ad8ff', 10, 'A fallen star, still cold and bright.'),
+  storm_ore: mat('Storm Ore', '#b9b3ff', 11, 'Thunder sleeps inside this metal.'),
+  void_ore: mat('Void Ore', '#d06a9a', 12, 'Light bends away from its surface.'),
+  cloud_crystal: mat('Cloud Crystal', '#b9f0ff', 13, 'A wisp of heaven made solid.'),
+  primordial_ore: mat('Primordial Ore', '#ffe9ad', 14, 'The first metal, older than the sky.'),
+
+  spirit_surge_pill: {
+    name: 'Spirit Surge Pill', kind: 'pill', tier: 1, color: '#7fe3d4', buff: 'surge',
+    desc: 'Doubles Spirit Qi gain for 90 seconds.',
+  },
+  jade_body_elixir: {
+    name: 'Jade Body Elixir', kind: 'pill', tier: 1, color: '#9cf0b5', buff: 'jade',
+    desc: 'Reduces all damage taken by 30% for 60 seconds.',
+  },
+  breakthrough_pill: {
+    name: 'Breakthrough Pill', kind: 'pill', tier: 1, color: '#ffe27a', buff: 'breakthrough',
+    desc: 'The next breakthrough grants +10% permanent stats.',
+  },
+}
+
+export const RECIPES = {
+  surge: {
+    id: 'surge', item: 'spirit_surge_pill', name: 'Spirit Surge Pill',
+    herbs: 3, ores: 0, color: '#7fe3d4',
+    desc: 'Double Spirit Qi gain for 90 seconds.',
+  },
+  jade: {
+    id: 'jade', item: 'jade_body_elixir', name: 'Jade Body Elixir',
+    herbs: 4, ores: 1, color: '#9cf0b5',
+    desc: 'Take 30% less damage for 60 seconds.',
+  },
+  breakthrough: {
+    id: 'breakthrough', item: 'breakthrough_pill', name: 'Breakthrough Pill',
+    herbs: 6, ores: 3, color: '#ffe27a',
+    desc: 'Your next breakthrough grants +10% permanent stats.',
+  },
+}
+
+export const BOUNTY_BASE = 4
+
+// ── swords ───────────────────────────────────────────────────────────────────
 
 export const SWORDS = [
   { name: 'Bamboo Sword', bonus: 0, desc: 'A humble practice blade.' },
   { name: 'Azure Spirit Sword', bonus: 5, cost: { iron_ore: 3 }, desc: 'Steel quenched in spring qi.' },
   { name: 'Cloudsever Blade', bonus: 12, cost: { iron_ore: 4, spirit_crystal: 2 }, desc: 'It cuts the mist before it forms.' },
   { name: 'Nine Heavens Immortal Blade', bonus: 22, cost: { spirit_crystal: 5, iron_ore: 2 }, desc: 'A sliver of the firmament made edge.' },
+  { name: 'Stormcaller Saber', bonus: 40, cost: { storm_ore: 3, spirit_crystal: 3 }, desc: 'Thunder follows the draw.' },
+  { name: 'Starfall Jian', bonus: 68, cost: { starlight_ore: 4, storm_ore: 3 }, desc: 'Forged around a falling star.' },
+  { name: 'Abyssal Requiem', bonus: 110, cost: { void_ore: 4, starlight_ore: 3 }, desc: 'The blade drinks the light around it.' },
+  { name: 'Cloudsea Dragonblade', bonus: 170, cost: { cloud_crystal: 5, void_ore: 3 }, desc: 'A dragon\'s spine wrapped in cloud.' },
+  { name: 'Primordial Heaven Splitter', bonus: 260, cost: { primordial_ore: 5, cloud_crystal: 4 }, desc: 'It remembers the first division of sky and earth.' },
+  { name: 'Sovereign Dao Blade', bonus: 400, cost: { primordial_ore: 8, starlight_ore: 5 }, desc: 'A weapon that rules by being drawn.' },
 ]
 
-export const BEASTS = {
-  moss_wolf: {
-    name: 'Moss Wolf', hp: 46, atk: 7, speed: 98, r: 18, shape: 'wolf',
-    color: '#6f9b5e', dark: '#34502f', qi: 10, silver: [2, 6], aggro: 300,
-  },
-  bamboo_spirit: {
-    name: 'Bamboo Spirit', hp: 38, atk: 6, speed: 114, r: 15, shape: 'spirit',
-    color: '#7fc98a', dark: '#2f5d3d', qi: 9, silver: [2, 5], aggro: 320,
-  },
-  stone_drake: {
-    name: 'Stone Drake', hp: 78, atk: 10, speed: 78, r: 22, shape: 'drake',
-    color: '#8a8f74', dark: '#464a38', qi: 14, silver: [4, 8], aggro: 280,
-  },
-  blade_shade: {
-    name: 'Blade Shade', hp: 96, atk: 13, speed: 106, r: 19, shape: 'wraith',
-    color: '#9aa6c8', dark: '#3a4058', qi: 16, silver: [5, 9], aggro: 340,
-  },
-  iron_golem: {
-    name: 'Iron Golem', hp: 152, atk: 15, speed: 64, r: 27, shape: 'golem',
-    color: '#8d8f96', dark: '#45464b', qi: 20, silver: [7, 12], aggro: 260,
-  },
-  stone_sentinel: {
-    name: 'Stone Sentinel', hp: 118, atk: 12, speed: 88, r: 22, shape: 'golem',
-    color: '#a09a86', dark: '#4d483b', qi: 18, silver: [6, 10], aggro: 300,
-  },
-  cloud_roc: {
-    name: 'Cloud Roc', hp: 162, atk: 18, speed: 122, r: 23, shape: 'roc',
-    color: '#cfd9e8', dark: '#5a6474', qi: 24, silver: [8, 13], aggro: 360,
-  },
-  frost_drake: {
-    name: 'Frost Drake', hp: 214, atk: 20, speed: 92, r: 26, shape: 'drake',
-    color: '#a8cfe8', dark: '#42647c', qi: 28, silver: [9, 15], aggro: 320,
-  },
-  storm_spirit: {
-    name: 'Storm Spirit', hp: 142, atk: 17, speed: 132, r: 18, shape: 'spirit',
-    color: '#b8b3ff', dark: '#4a4370', qi: 22, silver: [8, 12], aggro: 380,
-  },
-}
+export const TEMPER_COST = { primordial_ore: 3, cloud_crystal: 2 }
+export const TEMPER_BONUS = 0.08
 
-export const BOSSES = {
-  jade_serpent: {
-    name: 'Jade Serpent', hp: 460, atk: 16, speed: 98, r: 34, shape: 'serpent',
-    color: '#5fbf8a', dark: '#225c3f', qi: 82, silver: [50, 80], aggro: 470,
-    title: 'Guardian of the Jade Spring',
-  },
-  sword_wraith: {
-    name: 'Sword Wraith', hp: 980, atk: 26, speed: 110, r: 36, shape: 'wraith',
-    color: '#b9c8f0', dark: '#3b4566', qi: 145, silver: [95, 135], aggro: 540,
-    title: 'The Blade That Never Fell',
-  },
-  sky_roc: {
-    name: 'Sky-Splitting Roc', hp: 1660, atk: 36, speed: 120, r: 42, shape: 'roc',
-    color: '#e6f1ff', dark: '#6d7f96', qi: 225, silver: [170, 230], aggro: 560,
-    title: 'Warden of Cloud Peak',
-  },
-}
+// ── 14 regions ───────────────────────────────────────────────────────────────
 
-export const ZONES = {
-  valley: {
-    id: 'valley',
-    name: 'Mortal Spirit Valley',
-    subtitle: 'Where the first breath of qi is drawn',
-    w: 2400, h: 1800, kind: 'valley',
+const REGION_SPECS = [
+  {
+    name: 'Misty Bamboo Valley', subtitle: 'Where the first breath of qi is drawn',
+    kind: 'bamboo', landmark: 'grove', landmarkName: 'Whispering Bamboo',
     ground: '#1f3d2a', groundAlt: '#2c5537',
     decal: ['#26492f', '#2f5a3a', '#1b3624', '#356340', '#3d6c48', '#234430'],
-    fog: '#08120e', glow: '#8fd47a',
-    spawn: { x: 1200, y: 1020 },
-    paths: [
-      [[1200, 1020], [1520, 980], [1920, 950], [2320, 940]],
-      [[1200, 1020], [1170, 620], [1200, 240], [1200, 96]],
-      [[1200, 1020], [1400, 880], [1600, 740]],
-    ],
-    portals: [
-      { x: 2328, y: 940, r: 46, to: 'ruin', tx: 180, ty: 930, label: 'Ancient Sword Ruin' },
-      { x: 1200, y: 92, r: 46, to: 'peak', tx: 1100, ty: 1462, label: 'Cloud Peak' },
-    ],
-    shrines: [{ x: 1010, y: 1140, name: 'Valley Wayshrine' }],
-    landmarks: [
-      { x: 1620, y: 700, r: 150, kind: 'spring', name: 'Jade Spring' },
-      { x: 720, y: 1260, r: 140, kind: 'grove', name: 'Whispering Bamboo' },
-    ],
-    boss: { type: 'jade_serpent', x: 1690, y: 840 },
-    nodes: { qi: 5, herb: 9, ore: 3 },
-    enemies: ['moss_wolf', 'bamboo_spirit', 'stone_drake'],
-    enemyCount: 10,
+    fog: '#08120e', glow: '#8fd47a', tree: '#4a8a53', treeDark: '#295436', treeLight: '#79c984',
+    rock: '#525a5c', rockLight: '#6c7476', path: '#6b6440',
+    herb: 'spirit_herb', ore: 'iron_ore', qiPower: 22, enemyKind: 'bamboo',
+    boss: 'valley_beast_king', enemies: null,
   },
-  ruin: {
-    id: 'ruin',
-    name: 'Ancient Sword Ruin',
-    subtitle: 'A fallen sect, and the blade that outlived it',
-    w: 2400, h: 1800, kind: 'ruin',
+  {
+    name: 'Whispering Brook Marsh', subtitle: 'Black water speaks in a hundred voices',
+    kind: 'marsh', landmark: 'spring', landmarkName: 'Whispering Brook',
+    ground: '#203c3a', groundAlt: '#2c5450',
+    decal: ['#2b4c48', '#35605a', '#1c3634', '#3e6e66', '#28443f', '#32605a'],
+    fog: '#071312', glow: '#7fe3d4', tree: '#4f8f7e', treeDark: '#2b564c', treeLight: '#7fc9b5',
+    rock: '#536566', rockLight: '#718485', path: '#4f6b63',
+    herb: 'marsh_reed', ore: 'bog_iron', qiPower: 32, enemyKind: 'marsh',
+    boss: 'mire_serpent', enemies: null,
+  },
+  {
+    name: 'Ironwood Foothills', subtitle: 'Trees like iron, men like rust',
+    kind: 'foothills', landmark: 'monument', landmarkName: 'Ironwood Cairn',
+    ground: '#3a3226', groundAlt: '#4c4232',
+    decal: ['#4a3f2c', '#5a4d35', '#332b20', '#65573b', '#413826', '#544830'],
+    fog: '#100d08', glow: '#d8b06a', tree: '#6d5a3a', treeDark: '#40341f', treeLight: '#a08a5c',
+    rock: '#7a7466', rockLight: '#9a9282', path: '#6e5c3e',
+    herb: 'ironwood_bark', ore: 'ironwood_ore', qiPower: 46, enemyKind: 'foothills',
+    boss: 'ironwood_chieftain', enemies: null,
+  },
+  {
+    name: 'Crimson Maple Gorge', subtitle: 'Every leaf remembers a blade',
+    kind: 'gorge', landmark: 'grove', landmarkName: 'Crimson Maple',
+    ground: '#3a1f1c', groundAlt: '#542b22',
+    decal: ['#5a2a20', '#6d3628', '#3e1c18', '#7a3e2c', '#4a241c', '#633126'],
+    fog: '#140807', glow: '#ff8a5c', tree: '#a8442f', treeDark: '#5c2418', treeLight: '#d87a54',
+    rock: '#6d4a40', rockLight: '#8f6658', path: '#7a3f2c',
+    herb: 'ember_leaf', ore: 'crimson_ore', qiPower: 64, enemyKind: 'gorge',
+    boss: 'gorge_bandit_lord', enemies: null,
+  },
+  {
+    name: 'Wind-Carved Canyon', subtitle: 'The wind has sanded away every lie',
+    kind: 'canyon', landmark: 'monument', landmarkName: 'Wind-Carved Spire',
+    ground: '#4a3b27', groundAlt: '#635033',
+    decal: ['#6a5638', '#7a6542', '#453521', '#8a7048', '#5a482c', '#755f3c'],
+    fog: '#14100a', glow: '#ffd27a', tree: '#8a6b3a', treeDark: '#54401f', treeLight: '#c9a46a',
+    rock: '#8a7456', rockLight: '#b0946a', path: '#8c7348',
+    herb: 'windbloom', ore: 'gale_ore', qiPower: 88, enemyKind: 'canyon',
+    boss: 'canyon_wind_roc', enemies: null,
+  },
+  {
+    name: 'Jade Lotus Lake', subtitle: 'Still water hides a patient hunger',
+    kind: 'lake', landmark: 'lake', landmarkName: 'Jade Lotus Lake',
+    ground: '#1d3b3d', groundAlt: '#285456',
+    decal: ['#2d5a58', '#376a66', '#183234', '#437a72', '#264a48', '#356660'],
+    fog: '#071214', glow: '#9cf0d0', tree: '#4a8f7a', treeDark: '#285548', treeLight: '#7fd0b0',
+    rock: '#587a7a', rockLight: '#7aa0a0', path: '#48706a',
+    herb: 'jade_lotus', ore: 'lake_crystal', qiPower: 116, enemyKind: 'lake',
+    boss: 'jade_lotus_leviathan', enemies: null,
+  },
+  {
+    name: 'Ancient Spirit Forest', subtitle: 'The oldest trees are still awake',
+    kind: 'forest', landmark: 'grove', landmarkName: 'Elder Grove',
+    ground: '#1a3520', groundAlt: '#274d2e',
+    decal: ['#21452a', '#2d5c34', '#17301c', '#39703f', '#254d2c', '#336838'],
+    fog: '#06110a', glow: '#7dffb0', tree: '#3f8a4c', treeDark: '#204a28', treeLight: '#79d18a',
+    rock: '#4f6250', rockLight: '#718a70', path: '#3f5c3e',
+    herb: 'ancient_moss', ore: 'verdant_ore', qiPower: 150, enemyKind: 'forest',
+    boss: 'elder_verdant_ancient', enemies: null,
+  },
+  {
+    name: 'Sunken Sword Ruins', subtitle: 'A fallen sect, and the blade that outlived it',
+    kind: 'ruin', landmark: 'sword', landmarkName: 'Ancient Sword Ruin',
     ground: '#25242b', groundAlt: '#35333c',
     decal: ['#35323a', '#403c45', '#2c2a31', '#4a4550', '#302d35', '#413d47'],
-    fog: '#100e14', glow: '#c9b27a',
-    spawn: { x: 180, y: 930 },
-    paths: [
-      [[180, 930], [640, 900], [1100, 860]],
-      [[1100, 860], [1200, 1180], [1040, 1380]],
-    ],
-    portals: [
-      { x: 92, y: 930, r: 46, to: 'valley', tx: 2230, ty: 940, label: 'Mortal Spirit Valley' },
-    ],
-    shrines: [{ x: 1040, y: 1400, name: 'Broken Wayshrine' }],
-    landmarks: [
-      { x: 1200, y: 820, r: 195, kind: 'sword', name: 'Ancient Sword Ruin' },
-    ],
-    boss: { type: 'sword_wraith', x: 1200, y: 1000 },
-    nodes: { qi: 4, herb: 6, ore: 7 },
-    enemies: ['blade_shade', 'iron_golem', 'stone_sentinel'],
-    enemyCount: 12,
+    fog: '#100e14', glow: '#c9b27a', tree: '#4c4658', treeDark: '#2c2835', treeLight: '#7a708c',
+    rock: '#5c5664', rockLight: '#837a90', path: '#4c4752',
+    herb: 'ruin_blossom', ore: 'spirit_crystal', qiPower: 190, enemyKind: 'ruins',
+    boss: 'ancient_sword_wraith', enemies: null,
   },
-  peak: {
-    id: 'peak',
-    name: 'Cloud Peak',
-    subtitle: 'Thin air, thin veils, and the last altar',
-    w: 2200, h: 1600, kind: 'peak',
-    ground: '#33404f', groundAlt: '#455566',
-    decal: ['#455364', '#4f5f72', '#394655', '#5b6b80', '#3e4b5c', '#526177'],
-    fog: '#0a121b', glow: '#bfe1ff',
-    spawn: { x: 1100, y: 1462 },
-    paths: [
-      [[1100, 1462], [1100, 1040], [1080, 760]],
-    ],
-    portals: [
-      { x: 1100, y: 1522, r: 46, to: 'valley', tx: 1200, ty: 158, label: 'Mortal Spirit Valley' },
-    ],
-    shrines: [{ x: 780, y: 980, name: 'Cloud Wayshrine' }],
-    landmarks: [
-      { x: 1080, y: 570, r: 172, kind: 'altar', name: 'Cloud Peak Altar' },
-    ],
-    boss: { type: 'sky_roc', x: 1080, y: 720 },
-    nodes: { qi: 5, herb: 6, ore: 5 },
-    enemies: ['cloud_roc', 'frost_drake', 'storm_spirit'],
-    enemyCount: 12,
+  {
+    name: 'Obsidian Flame Caldera', subtitle: 'The mountain still remembers how to burn',
+    kind: 'caldera', landmark: 'caldera', landmarkName: 'Obsidian Heart',
+    ground: '#2b1a1a', groundAlt: '#44221c',
+    decal: ['#4a2420', '#5c2c24', '#351414', '#6d3628', '#3e1c1a', '#562820'],
+    fog: '#160707', glow: '#ff6b3d', tree: '#6a2b24', treeDark: '#3a1512', treeLight: '#b04a34',
+    rock: '#4a2a26', rockLight: '#70423a', path: '#6b3026',
+    herb: 'cinder_root', ore: 'obsidian_ore', qiPower: 240, enemyKind: 'caldera',
+    boss: 'caldera_pyre_lord', enemies: null,
   },
+  {
+    name: 'Starfall Plateau', subtitle: 'The sky broke here, and never quite healed',
+    kind: 'plateau', landmark: 'star', landmarkName: 'Starfall Crater',
+    ground: '#232a4a', groundAlt: '#333c66',
+    decal: ['#333d6a', '#414d80', '#1e2440', '#5263a0', '#2b3358', '#3c487a'],
+    fog: '#080a16', glow: '#9ad8ff', tree: '#5a6aa8', treeDark: '#303a66', treeLight: '#8fa6e0',
+    rock: '#6a7290', rockLight: '#949ec0', path: '#5a648c',
+    herb: 'starfall_daisy', ore: 'starlight_ore', qiPower: 300, enemyKind: 'plateau',
+    boss: 'astral_qilin', enemies: null,
+  },
+  {
+    name: 'Heavenly Thunder Peak', subtitle: 'Thin air, thin veils, and the last altar',
+    kind: 'thunder', landmark: 'altar', landmarkName: 'Thunder Altar',
+    ground: '#2c3a50', groundAlt: '#3d4f6a',
+    decal: ['#41546e', '#4d6382', '#333f52', '#5b7494', '#3a4a60', '#4a5f7c'],
+    fog: '#080d16', glow: '#c9b3ff', tree: '#5a6a8a', treeDark: '#334056', treeLight: '#8a9cc0',
+    rock: '#6b7890', rockLight: '#96a3bc', path: '#5d6c86',
+    herb: 'thunder_herb', ore: 'storm_ore', qiPower: 370, enemyKind: 'thunder',
+    boss: 'thunder_sovereign', enemies: null,
+  },
+  {
+    name: 'Ashen Demon Abyss', subtitle: 'Something below is learning your name',
+    kind: 'abyss', landmark: 'abyss', landmarkName: 'Demon Rift',
+    ground: '#1a141c', groundAlt: '#2a1f2c',
+    decal: ['#2f2232', '#3c2a40', '#170f19', '#4a3450', '#241a27', '#35253a'],
+    fog: '#060408', glow: '#ff5a7a', tree: '#4a2f4a', treeDark: '#261826', treeLight: '#805880',
+    rock: '#4a3a4a', rockLight: '#705a70', path: '#3a2a3a',
+    herb: 'abyss_bloom', ore: 'void_ore', qiPower: 460, enemyKind: 'abyss',
+    boss: 'abyssal_warden', enemies: null,
+  },
+  {
+    name: 'Celestial Cloud Sea', subtitle: 'Islands of cloud drift above the mortal sky',
+    kind: 'cloudsea', landmark: 'monument', landmarkName: 'Cloud Sea Gate',
+    ground: '#334a5c', groundAlt: '#46647a',
+    decal: ['#4d6c84', '#5a7c96', '#3d586e', '#6a8ca6', '#466278', '#557690'],
+    fog: '#0a141c', glow: '#b9f0ff', tree: '#6a9ab0', treeDark: '#3d6478', treeLight: '#a0d4e8',
+    rock: '#7a9aac', rockLight: '#a6c6d8', path: '#7290a0',
+    herb: 'cloud_lotus', ore: 'cloud_crystal', qiPower: 580, enemyKind: 'cloudsea',
+    boss: 'cloud_sea_patriarch', enemies: null,
+  },
+  {
+    name: 'Primordial Nine-Heavens Throne', subtitle: 'The first throne, and the last question',
+    kind: 'throne', landmark: 'throne', landmarkName: 'Nine-Heavens Throne',
+    ground: '#2a2440', groundAlt: '#3c3458',
+    decal: ['#423a62', '#51477a', '#332b4c', '#665a98', '#382f52', '#4a4070'],
+    fog: '#0a0814', glow: '#ffe9ad', tree: '#7a6aa0', treeDark: '#453a66', treeLight: '#b0a0d8',
+    rock: '#6a5e88', rockLight: '#9a8cb8', path: '#6a5a88',
+    herb: 'primordial_lotus', ore: 'primordial_ore', qiPower: 760, enemyKind: 'throne',
+    boss: 'nine_heavens_sovereign', enemies: null,
+  },
+]
+
+const BEAST_NAMES = [
+  ['Ashen Wolf', 'Jade Rabbit', 'Elder Ashen Wolf'],
+  ['Mist Stalker', 'Bog Toad', 'Mire Wretch'],
+  ['Stonefang Boar', 'Iron Ape', 'Ironwood Brute'],
+  ['Flame Wolf', 'Rogue Disciple', 'Crimson Raider'],
+  ['Gale Hawk', 'Sand Scorpion', 'Canyon Ravager'],
+  ['Spirit Koi', 'Water Wraith', 'Lotus Serpent'],
+  ['Thorn Treant', 'Moss Golem', 'Verdant Colossus'],
+  ['Haunted Armor', 'Blade Specter', 'Ruin Revenant'],
+  ['Magma Hound', 'Cinder Elemental', 'Obsidian Behemoth'],
+  ['Astral Fox', 'Starlight Sentinel', 'Celestial Stalker'],
+  ['Storm Wyvern', 'Lightning Sprite', 'Thunder Behemoth'],
+  ['Abyssal Fiend', 'Shadow Reaper', 'Void Devourer'],
+  ['Cloud Dragon', 'Void Walker', 'Sky Leviathan'],
+  ['Demigod Construct', 'Primordial Avatar', 'Heaven Warden'],
+]
+
+const BEAST_SHAPES = [
+  ['wolf', 'spirit', 'wolf'],
+  ['wraith', 'golem', 'wraith'],
+  ['wolf', 'golem', 'golem'],
+  ['wolf', 'wraith', 'wraith'],
+  ['roc', 'golem', 'roc'],
+  ['spirit', 'spirit', 'serpent'],
+  ['golem', 'golem', 'golem'],
+  ['golem', 'wraith', 'wraith'],
+  ['wolf', 'spirit', 'golem'],
+  ['spirit', 'golem', 'wolf'],
+  ['drake', 'spirit', 'golem'],
+  ['wraith', 'wraith', 'wraith'],
+  ['drake', 'wraith', 'serpent'],
+  ['golem', 'spirit', 'golem'],
+]
+
+function makeBeastId(index, slot) {
+  return `r${index + 1}_${['melee', 'ranged', 'elite'][slot]}`
 }
 
-export const ZONE_ORDER = ['valley', 'ruin', 'peak']
-
-export function realmOf(player) {
-  return REALMS[Math.max(0, Math.min(REALMS.length - 1, player.realm | 0))]
+function scalePow(base, factor, index) {
+  return Math.round(base * Math.pow(factor, index))
 }
 
-export function nextRealmOf(player) {
-  return REALMS[player.realm + 1] || null
+export const BEASTS = {}
+REGION_SPECS.forEach((region, index) => {
+  const names = BEAST_NAMES[index]
+  const shapes = BEAST_SHAPES[index]
+  for (let slot = 0; slot < 3; slot++) {
+    const id = makeBeastId(index, slot)
+    const ranged = slot === 1
+    const elite = slot === 2
+    const hp = scalePow(38 * (ranged ? 0.88 : 1) * (elite ? 1.6 : 1), 1.45, index)
+    const atk = scalePow(5 * (ranged ? 0.9 : 1) * (elite ? 1.3 : 1), 1.38, index)
+    const qi = scalePow(8 * (ranged ? 1.2 : 1) * (elite ? 1.5 : 1), 1.42, index)
+    const silverLow = scalePow(2 * (elite ? 1.8 : 1), 1.4, index)
+    BEASTS[id] = {
+      id, name: names[slot], hp, atk,
+      speed: 92 + index * 3 + (ranged ? 18 : 0) - (elite ? 8 : 0),
+      r: (ranged ? 15 : 18) + index * 0.35 + (elite ? 4 : 0),
+      shape: shapes[slot], color: region.treeLight, dark: region.treeDark,
+      qi, silver: [silverLow, Math.round(silverLow * 2.4)], aggro: 300 + index * 12,
+      ranged, elite, preferredRange: ranged ? 230 + index * 8 : 0,
+    }
+    region.enemies = region.enemies || []
+    if (!region.enemies.includes(id)) region.enemies.push(id)
+  }
+})
+
+const BOSS_SPECS = [
+  ['Valley Beast King', 'King of the Bamboo Wilds', 'wolf', '#9ad47a', '#34502f'],
+  ['Mire Serpent', 'The Voice Beneath the Brook', 'serpent', '#5fbfb0', '#225c55'],
+  ['Ironwood Chieftain', 'Warden of the Ironwood', 'golem', '#b09060', '#4d3a24'],
+  ['Gorge Bandit Lord', 'Master of the Crimson Road', 'wraith', '#d86a4a', '#5c2418'],
+  ['Canyon Wind-Roc', 'Terror of the Carved Sky', 'roc', '#e0c48a', '#6d5a2c'],
+  ['Jade Lotus Leviathan', 'The Stillness Beneath the Lake', 'serpent', '#5fd0b0', '#1e5c4c'],
+  ['Elder Verdant Ancient', 'The First Tree Awake', 'golem', '#6fbf78', '#235c2c'],
+  ['Ancient Sword Wraith', 'The Blade That Never Fell', 'wraith', '#b9c8f0', '#3b4566'],
+  ['Caldera Pyre-Lord', 'The Mountain\'s Burning Heart', 'drake', '#ff7a4a', '#5c1e14'],
+  ['Astral Qilin', 'Walker Between Falling Stars', 'drake', '#9ad8ff', '#334a80'],
+  ['Thunder Sovereign', 'Crowned in Living Lightning', 'drake', '#c9b3ff', '#4a3a70'],
+  ['Abyssal Warden', 'Keeper of the Demon Rift', 'wraith', '#ff5a7a', '#4a1c2c'],
+  ['Cloud Sea Patriarch', 'Lord of the Drifting Isles', 'serpent', '#b9f0ff', '#3d6478'],
+  ['Nine-Heavens Sovereign', 'The First Throne, the Last Question', 'golem', '#ffe9ad', '#66582c'],
+]
+
+export const BOSSES = {}
+BOSS_SPECS.forEach((spec, index) => {
+  const [name, title, shape, color, dark] = spec
+  const id = [
+    'valley_beast_king', 'mire_serpent', 'ironwood_chieftain', 'gorge_bandit_lord',
+    'canyon_wind_roc', 'jade_lotus_leviathan', 'elder_verdant_ancient', 'ancient_sword_wraith',
+    'caldera_pyre_lord', 'astral_qilin', 'thunder_sovereign', 'abyssal_warden',
+    'cloud_sea_patriarch', 'nine_heavens_sovereign',
+  ][index]
+  const hp = scalePow(420, 1.5, index)
+  const qi = scalePow(70, 1.48, index)
+  const silverLow = scalePow(40, 1.45, index)
+  BOSSES[id] = {
+    id, name, title, shape, color, dark,
+    hp, atk: scalePow(11, 1.42, index),
+    speed: 96 + index * 2,
+    r: 30 + index * 0.9,
+    qi, silver: [silverLow, Math.round(silverLow * 1.7)],
+    aggro: 480,
+    shield: Math.round(hp * 0.45),
+    heavy: { radius: 104 + index * 2, delay: 1.25, mult: 1.75 },
+    scalesWithDemigod: index === 13,
+    isFinal: index === 13,
+  }
+})
+
+// ── zones ────────────────────────────────────────────────────────────────────
+
+function buildZone(index) {
+  const spec = REGION_SPECS[index]
+  const id = `map${index + 1}`
+  const w = 2400
+  const h = 1800
+  const spawn = { x: 1200, y: 1020 }
+  const shrine = { x: 1120, y: 1100, name: `${spec.name} Wayshrine` }
+  const portals = []
+  if (index > 0) {
+    portals.push({
+      x: 80, y: 900, r: 46, to: `map${index}`, tx: 2220, ty: 900,
+      label: REGION_SPECS[index - 1].name,
+    })
+  }
+  if (index < REGION_SPECS.length - 1) {
+    portals.push({
+      x: 2320, y: 900, r: 46, to: `map${index + 2}`, tx: 200, ty: 900,
+      label: REGION_SPECS[index + 1].name,
+      requiresGuardian: spec.boss,
+    })
+  }
+  return {
+    id,
+    index,
+    realm: index,
+    name: spec.name,
+    subtitle: spec.subtitle,
+    w, h,
+    kind: spec.kind,
+    ground: spec.ground,
+    groundAlt: spec.groundAlt,
+    decal: spec.decal,
+    fog: spec.fog,
+    glow: spec.glow,
+    tree: spec.tree,
+    treeDark: spec.treeDark,
+    treeLight: spec.treeLight,
+    rock: spec.rock,
+    rockLight: spec.rockLight,
+    path: spec.path,
+    spawn,
+    paths: [
+      [[80, 900], [620, 950], [1200, 1020], [1800, 960], [2320, 900]],
+      [[1200, 1020], [1240, 760], [1320, 600]],
+      [[1240, 760], [1540, 700], [1740, 720]],
+    ],
+    portals,
+    shrines: [shrine],
+    landmarks: [
+      { x: 1320, y: 600, r: 164, kind: spec.landmark, name: spec.landmarkName },
+    ],
+    boss: { type: spec.boss, x: 1740, y: 720 },
+    nodes: {
+      qi: 5 + Math.floor(index * 0.8),
+      herb: 8 + Math.floor(index * 0.5),
+      ore: 3 + Math.floor(index * 0.35),
+    },
+    enemies: spec.enemies,
+    enemyCount: 10 + Math.floor(index * 0.6),
+    herb: spec.herb,
+    ore: spec.ore,
+    qiPower: spec.qiPower,
+  }
+}
+
+export const ZONE_ORDER = REGION_SPECS.map((_, index) => `map${index + 1}`)
+export const ZONES = {}
+ZONE_ORDER.forEach((id, index) => {
+  ZONES[id] = buildZone(index)
+})
+
+export const GUARDIAN_IDS = ZONE_ORDER.map(id => ZONES[id].boss.type)
+
+export const LEGACY_ZONE_MAP = {
+  valley: 'map1',
+  ruin: 'map8',
+  peak: 'map11',
+}
+
+export const LEGACY_BOSS_MAP = {
+  jade_serpent: 'valley_beast_king',
+  sword_wraith: 'ancient_sword_wraith',
+  sky_roc: 'thunder_sovereign',
 }

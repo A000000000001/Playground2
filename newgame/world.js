@@ -1,29 +1,81 @@
 // Zone generation: obstacles, decoration, gather nodes and roaming spawns.
 // Everything is deterministic per zone so returning feels like the same place.
 
-import { ZONES, BEASTS } from './data.js'
+import { ZONES, BEASTS, ITEMS } from './data.js'
 
+// Every region gets its own obstacle mix. The renderer knows each `kind`.
 const OBSTACLE_TABLE = {
-  valley: [
-    ['tree', 24, 36, 0.52],
-    ['bamboo', 16, 26, 0.36],
-    ['rock', 15, 24, 0.12],
+  bamboo: [
+    ['tree', 24, 36, 0.44],
+    ['bamboo', 16, 26, 0.41],
+    ['rock', 14, 22, 0.15],
+  ],
+  marsh: [
+    ['reed', 18, 28, 0.44],
+    ['tree', 20, 32, 0.26],
+    ['rock', 14, 22, 0.3],
+  ],
+  foothills: [
+    ['pine', 22, 32, 0.45],
+    ['rock', 17, 28, 0.33],
+    ['deadtree', 16, 24, 0.22],
+  ],
+  gorge: [
+    ['tree', 24, 36, 0.4],
+    ['rock', 16, 26, 0.3],
+    ['pillar', 16, 24, 0.3],
+  ],
+  canyon: [
+    ['spire', 18, 28, 0.38],
+    ['rock', 16, 28, 0.4],
+    ['cactus', 14, 22, 0.22],
+  ],
+  lake: [
+    ['reed', 18, 28, 0.4],
+    ['tree', 20, 32, 0.3],
+    ['rock', 14, 22, 0.3],
+  ],
+  forest: [
+    ['tree', 24, 38, 0.45],
+    ['thorn', 16, 26, 0.3],
+    ['rock', 14, 22, 0.25],
   ],
   ruin: [
     ['pillar', 20, 32, 0.46],
     ['rubble', 14, 23, 0.38],
     ['tree', 22, 30, 0.16],
   ],
-  peak: [
-    ['pine', 22, 32, 0.5],
-    ['rock', 17, 30, 0.34],
-    ['pillar', 17, 25, 0.16],
+  caldera: [
+    ['obsidian', 16, 26, 0.4],
+    ['rock', 18, 28, 0.35],
+    ['pillar', 16, 24, 0.25],
+  ],
+  plateau: [
+    ['crystal', 14, 24, 0.35],
+    ['rock', 18, 30, 0.4],
+    ['pillar', 16, 24, 0.25],
+  ],
+  thunder: [
+    ['pine', 22, 32, 0.45],
+    ['rock', 17, 30, 0.3],
+    ['pillar', 17, 25, 0.25],
+  ],
+  abyss: [
+    ['thorn', 16, 26, 0.35],
+    ['obsidian', 16, 26, 0.35],
+    ['rock', 14, 24, 0.3],
+  ],
+  cloudsea: [
+    ['cloud', 18, 28, 0.4],
+    ['crystal', 14, 24, 0.3],
+    ['rock', 16, 26, 0.3],
+  ],
+  throne: [
+    ['pillar', 18, 30, 0.4],
+    ['crystal', 16, 26, 0.3],
+    ['obsidian', 16, 26, 0.3],
   ],
 }
-
-const HERBS = { valley: 'spirit_herb', ruin: 'jade_herb', peak: 'cloud_lotus' }
-const ORES = { valley: 'iron_ore', ruin: 'iron_ore', peak: 'spirit_crystal' }
-const QI_POWER = { valley: 22, ruin: 30, peak: 40 }
 
 function hashString(str) {
   let h = 2166136261
@@ -73,10 +125,10 @@ function overlapsObstacle(obstacles, x, y, r, pad = 10) {
 }
 
 export function createZone(id) {
-  const def = ZONES[id]
+  const def = ZONES[id] || ZONES.map1
   const rand = rng(hashString(id + '::zone'))
   const zone = {
-    id,
+    id: def.id,
     def,
     w: def.w,
     h: def.h,
@@ -97,8 +149,8 @@ export function createZone(id) {
   if (def.boss) reserved.push({ x: def.boss.x, y: def.boss.y, r: 165 })
 
   // Obstacles ────────────────────────────────────────────────────────────────
-  const table = OBSTACLE_TABLE[def.kind] || OBSTACLE_TABLE.valley
-  const wanted = 92 + Math.floor(rand() * 26)
+  const table = OBSTACLE_TABLE[def.kind] || OBSTACLE_TABLE.bamboo
+  const wanted = 94 + Math.floor(rand() * 28) + Math.floor(def.index * 1.5)
   let tries = 0
   while (zone.obstacles.length < wanted && tries < wanted * 90) {
     tries++
@@ -117,7 +169,7 @@ export function createZone(id) {
   }
 
   // Ground decoration ────────────────────────────────────────────────────────
-  const decalCount = 320
+  const decalCount = 330
   for (let i = 0; i < decalCount; i++) {
     zone.decals.push({
       x: randRange(rand, 20, def.w - 20),
@@ -130,23 +182,25 @@ export function createZone(id) {
   }
 
   // Gather nodes ─────────────────────────────────────────────────────────────
+  const herbItem = ITEMS[def.herb] || ITEMS.spirit_herb
+  const oreItem = ITEMS[def.ore] || ITEMS.iron_ore
   const nodeSpecs = []
   for (let i = 0; i < def.nodes.qi; i++) {
     nodeSpecs.push({
-      type: 'qi', item: null, amount: QI_POWER[id] || 22, r: 27,
-      label: 'Gather Spirit Qi', name: 'Spirit Qi Spring', color: '#7fe3d4',
+      type: 'qi', item: null, amount: def.qiPower, r: 27,
+      label: 'Gather Spirit Qi', name: 'Spirit Qi Spring', color: def.glow,
     })
   }
   for (let i = 0; i < def.nodes.herb; i++) {
     nodeSpecs.push({
-      type: 'herb', item: HERBS[id] || 'spirit_herb', amount: 1, r: 17,
-      label: 'Pick Spirit Herb', name: 'Spirit Herb', color: '#8fd47a',
+      type: 'herb', item: def.herb, amount: 1, r: 17,
+      label: `Pick ${herbItem.name}`, name: herbItem.name, color: herbItem.color,
     })
   }
   for (let i = 0; i < def.nodes.ore; i++) {
     nodeSpecs.push({
-      type: 'ore', item: ORES[id] || 'iron_ore', amount: 1, r: 19,
-      label: 'Mine Spirit Ore', name: 'Spirit Ore', color: '#b8c4d4',
+      type: 'ore', item: def.ore, amount: 1, r: 19,
+      label: `Mine ${oreItem.name}`, name: oreItem.name, color: oreItem.color,
     })
   }
   for (const spec of nodeSpecs) {
@@ -171,8 +225,9 @@ export function createZone(id) {
 
   // Roaming enemies ──────────────────────────────────────────────────────────
   const arrivals = [
-    { x: def.spawn.x, y: def.spawn.y, r: 300 },
+    { x: def.spawn.x, y: def.spawn.y, r: 330 },
     ...def.portals.map(p => ({ x: p.x, y: p.y, r: 240 })),
+    ...def.shrines.map(s => ({ x: s.x, y: s.y, r: 230 })),
   ]
   for (let i = 0; i < def.enemyCount; i++) {
     let placed = false
@@ -192,9 +247,12 @@ export function createZone(id) {
     zone.bossSpawn = { x: def.boss.x, y: def.boss.y, type: def.boss.type }
   }
 
-  // Keep the boss type valid even if content changes later.
+  // Keep every spawn type valid even if content changes later.
   for (const spawn of zone.enemySpawns) {
     if (!BEASTS[spawn.type]) spawn.type = def.enemies[0]
+  }
+  if (zone.bossSpawn && !BEASTS[zone.bossSpawn.type] && !ITEMS[zone.bossSpawn.type]) {
+    // Bosses live in their own table; validation happens in combat.spawnEnemies.
   }
 
   return zone
@@ -234,7 +292,7 @@ export function resolveCircle(zone, x, y, r) {
 export function nearestInteractable(zone, x, y, maxDist = 94) {
   let best = null
   let bestD = maxDist * maxDist
-  const consider = (kind, obj, px, py, radius) => {
+  const consider = (kind, obj, px, py) => {
     const d = dist2(x, y, px, py)
     if (d < bestD) {
       bestD = d

@@ -20,40 +20,42 @@
 
 ## Nine Heavens: Wild Qi
 
-An open-world 2D cultivation RPG. Walk three connected regions, gather spirit qi and herbs, temper your blade through four forges, and break through five realms until the heavens answer.
+An open-world 2D cultivation RPG. Cross fourteen connected heavens, gather spirit qi and herbs, forge ten blades, brew alchemy at wayshrines, and break through fourteen realms and endless Demigod tiers until the sky itself must answer.
 
 ### Play
 
-Open `index.html` through any static server, or run the project's preview. The game saves your realm, stats, inventory, discoveries and boss kills to `localStorage`.
+Open `index.html` through any static server, or run the project's preview. The game saves your realm, stats, inventory, discoveries, bounty, and guardian kills to `localStorage`. Saves from the earlier three-region build load and migrate automatically.
 
 - **Move** — WASD / arrow keys / touch joystick
-- **Attack** — `J` or the gold attack button
-- **Dash** — `K` or `Space`
+- **Attack** — `J` or the gold attack button (3-hit combo with knockback and hit-stop)
+- **Dash** — `K` or `Space` (brief invulnerability)
 - **Arts** — `1`–`4` (azure slash, flying sword, thunder palm, spirit bloom)
 - **Gather / rest** — `E`
+- **Sword flight** — `F` (unlocks at Master)
 - **Bag & status** — `B`
-- **Fast travel** — `M`
+- **Wayshrines, alchemy & bounties** — `M`
 - **Breakthrough** — `R` or the breakthrough button when qi is full
+- **Mute** — the ♪ button in the top right
 
 ### World
 
-- **Mortal Spirit Valley** — moss wolves, bamboo spirits, and the Jade Serpent.
-- **Ancient Sword Ruin** — blade shades, iron golems, and the Sword Wraith.
-- **Cloud Peak** — cloud rocs, frost drakes, storm spirits, and the Sky-Splitting Roc.
+Fourteen regions run east from the **Misty Bamboo Valley** to the **Primordial Nine-Heavens Throne**, each with its own biome, herbs, ore, beasts, wayshrine, landmark, and shielded guardian. Guardians raise a qi shield and telegraph wide AoE strikes; break the shield to stun them and expose +50% damage.
 
-Wayshrines heal, reveal the map, and unlock fast travel. Each boss guards the next region. To finish the game, defeat all three guardians and reach Immortal Ascension — then continue exploring the world.
+Wayshrines heal, reveal the map, unlock fast travel, brew alchemy, and offer repeatable bounties. Forge and temper your blade at the bag, and collect all fourteen guardian kills to trigger **Immortal Ascension** — then keep wandering as a Demigod and push `Demigod +1`, `+2`, and beyond forever.
 
 ### Project layout
 
 ```
 index.html       entry point
 newgame/
-  data.js        realms, arts, items, swords, beasts, bosses, zones
-  state.js       player stats, inventory, forging, saves
-  world.js       deterministic zone generation and collision
-  combat.js      enemies, damage, arts, projectiles, effects
-  render.js      canvas world renderer and minimap
+  data.js        realms, arts, items, swords, recipes, beasts, guardians, regions
+  state.js       player stats, forging, alchemy, bounties, saves & migration
+  world.js       deterministic region generation and collision
+  combat.js      enemies, shields, combos, arts, projectiles, effects
+  render.js      canvas world renderer, telegraphs and minimap
   ui.js          HUD, sheets, touch controls, overlays
+  audio.js       procedural Web Audio effects and mute persistence
   main.js        game loop, input, camera, save lifecycle
   style.css      interface and responsive layout
 ```
+

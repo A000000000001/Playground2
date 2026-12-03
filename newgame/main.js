@@ -1,16 +1,20 @@
 // Nine Heavens: Wild Qi — application shell, input, camera and game loop.
 
-import { ZONES, REALMS, ITEMS } from './data.js'
+import {
+  ZONES, REALMS, ITEMS, GUARDIAN_IDS, formatNumber, realmLabelOf,
+} from './data.js'
 import {
   createPlayer, loadGame, saveGame, clearSave,
   maxHpOf, speedOf, qiMaxOf, breakthrough,
-  useItem as useItemState, upgradeSword as upgradeSwordState,
-  addQi,
+  useItem as useItemState, upgradeSword as upgradeSwordState, temperSword as temperSwordState,
+  gatherMultOf, gainQi, craft as craftState,
+  acceptBounty as acceptBountyState, claimBounty as claimBountyState, recordBountyKill,
 } from './state.js'
 import { createZone, resolveCircle, nearestInteractable } from './world.js'
 import { spawnEnemies, updateCombat, basicAttack, castArt, burstParticles } from './combat.js'
 import { render } from './render.js'
 import { UI } from './ui.js'
+import { playSfx } from './audio.js'
 
 const canvas = document.getElementById('world')
 const ctx = canvas.getContext('2d')
@@ -23,7 +27,7 @@ const game = {
   dpr: 1,
   time: 0,
   player: null,
-  zoneId: 'valley',
+  zoneId: 'map1',
   world: null,
   enemies: [],
   projectiles: [],
@@ -32,12 +36,17 @@ const game = {
   slashes: [],
   rings: [],
   cooldowns: [0, 0, 0, 0],
+  cooldownMax: [5, 7, 9.5, 13],
   basicCd: 0,
+  comboIndex: 0,
+  comboTimer: 0,
+  hitStop: 0,
   camera: { x: 0, y: 0, w: 0, h: 0 },
   input: { joyX: 0, joyY: 0 },
   shake: 0,
   hurtFlash: 0,
   near: null,
+  safe: false,
   bossEnemy: null,
   bossEngaged: false,
   started: false,
@@ -48,6 +57,7 @@ const game = {
   ui: null,
   onPlayerDown: null,
   onBossDefeated: null,
+  onEnemyKilled: null,
 }
 
 let ui = null
@@ -68,6 +78,8 @@ function preparePlayer(player) {
   player.trail = []
   if (!Number.isFinite(player.hp) || player.hp <= 0) player.hp = maxHpOf(player)
   player.hp = Math.min(maxHpOf(player), player.hp)
+  player.buffs = player.buffs || { surge: 0, jade: 0 }
+  player.flight = !!player.flight && (player.realm | 0) >= 2
   return player
 }
 
@@ -78,7 +90,11 @@ function resetEffects() {
   game.slashes = []
   game.rings = []
   game.cooldowns = [0, 0, 0, 0]
+  game.cooldownMax = [5, 7, 9.5, 13]
   game.basicCd = 0
+  game.comboIndex = 0
+  game.comboTimer = 0
+  game.hitStop = 0
   game.shake = 0
   game.hurtFlash = 0
   game.near = null
@@ -88,7 +104,7 @@ function resetEffects() {
 // ── world lifecycle ───────────────────────────────────────────────────────────
 
 function enterZone(id, x, y, { announce = true } = {}) {
-  const def = ZONES[id] || ZONES.valley
+  const def = ZONES[id] || ZONES.map1
   game.zoneId = def.id
   game.world = createZone(def.id)
   const player = game.player
@@ -132,13 +148,11 @@ function clampCameraY(y) {
 
 // ── actions ──────────────────────────────────────────────────────────────────
 
-const BOSS_IDS = ['jade_serpent', 'sword_wraith', 'sky_roc']
-
 function checkVictory() {
   const player = game.player
   if (!player || player.ascended) return
-  if (player.realm < REALMS.length - 1) return
-  if (!BOSS_IDS.every(id => player.bosses[id])) return
+  if ((player.realm | 0) < REALMS.length - 1) return
+  if (!GUARDIAN_IDS.every(id => player.bosses[id])) return
   player.ascended = true
   saveGame(player)
   ui?.showVictory()
@@ -149,12 +163,21 @@ function doBreakthrough() {
   const player = game.player
   const result = breakthrough(player)
   if (result.ok) {
-    burstParticles(game, player.x, player.y, 60, REALMS[player.realm].aura, {
+    const realm = REALMS[player.realm] || REALMS[0]
+    burstParticles(game, player.x, player.y, result.kind === 'realm' ? 90 : 56, realm.aura, {
       speed: 260, life: 1.2, size: 6, lift: 60, gravity: -30,
     })
-    game.rings.push({ x: player.x, y: player.y, r: 16, maxR: 230, life: 1.1, max: 1.1, color: REALMS[player.realm].aura, width: 7 })
-    game.shake = Math.max(game.shake, 16)
+    game.rings.push({
+      x: player.x, y: player.y, r: 16, maxR: result.kind === 'realm' ? 290 : 210,
+      life: 1.1, max: 1.1, color: realm.aura, width: 7,
+    })
+    game.rings.push({
+      x: player.x, y: player.y, r: 8, maxR: result.kind === 'stage' ? 120 : 170,
+      life: 0.8, max: 0.8, color: '#fff3cf', width: 3,
+    })
+    game.shake = Math.max(game.shake, result.kind === 'realm' ? 20 : 12)
     player.invuln = Math.max(player.invuln, 0.8)
+    ui?.showBreakthrough(result)
     saveGame(player)
     checkVictory()
   }
@@ -167,6 +190,7 @@ function doUseItem(id) {
     burstParticles(game, game.player.x, game.player.y, 18, ITEMS[id]?.color || '#9cf0b5', {
       speed: 90, life: 0.8, lift: 30, size: 4, gravity: -20,
     })
+    playSfx('gather')
     saveGame(game.player)
   }
   return result
@@ -174,8 +198,63 @@ function doUseItem(id) {
 
 function doUpgradeSword() {
   const result = upgradeSwordState(game.player)
-  if (result.ok) saveGame(game.player)
+  if (result.ok) {
+    playSfx('shieldBreak')
+    saveGame(game.player)
+  }
   return result
+}
+
+function doTemperSword() {
+  const result = temperSwordState(game.player)
+  if (result.ok) {
+    playSfx('shieldBreak')
+    saveGame(game.player)
+  }
+  return result
+}
+
+function doCraft(recipeId) {
+  const result = craftState(game.player, recipeId)
+  if (result.ok) {
+    playSfx('gather')
+    saveGame(game.player)
+  }
+  return result
+}
+
+function doAcceptBounty() {
+  const result = acceptBountyState(game.player)
+  if (result.ok) {
+    playSfx('click')
+    saveGame(game.player)
+  }
+  return result
+}
+
+function doClaimBounty() {
+  const result = claimBountyState(game.player)
+  if (result.ok) {
+    playSfx('gather')
+    saveGame(game.player)
+  }
+  return result
+}
+
+function doToggleFlight() {
+  const player = game.player
+  if ((player.realm | 0) < 2) return { ok: false, message: 'Spirit Sword Flight unlocks at the Master realm.' }
+  player.flight = !player.flight
+  burstParticles(game, player.x, player.y, 22, REALMS[player.realm].aura, {
+    speed: 140, life: 0.7, lift: 20, size: 4, gravity: -14,
+  })
+  saveGame(player)
+  return {
+    ok: true,
+    message: player.flight
+      ? 'Spirit Sword Flight engaged — +45% movement speed.'
+      : 'Spirit Sword Flight released.',
+  }
 }
 
 function doTravel(id) {
@@ -185,6 +264,7 @@ function doTravel(id) {
   const shrine = ZONES[id].shrines[0]
   enterZone(id, shrine.x + 42, shrine.y + 34, { announce: false })
   game.player.discovered[id] = true
+  playSfx('shrine')
   saveGame(game.player)
   return { ok: true, message: `Traveled to ${ZONES[id].name}.` }
 }
@@ -199,12 +279,12 @@ function doRespawn() {
   player.discovered[player.zone] = true
   game.dead = false
   game.started = true
-  const def = ZONES[player.zone] || ZONES.valley
+  const def = ZONES[player.zone] || ZONES.map1
   const shrine = def.shrines[0]
   enterZone(def.id, shrine.x + 42, shrine.y + 34, { announce: false })
   player.invuln = 1.6
   ui?.hideDeath()
-  ui?.toast(loss ? `You lose ${loss} silver, but keep your life.` : 'The wayshrine steadies your breath.', 'gold')
+  ui?.toast(loss ? `You lose ${formatNumber(loss)} silver, but keep your life.` : 'The wayshrine steadies your breath.', 'gold')
   saveGame(player)
 }
 
@@ -212,6 +292,7 @@ function doInteract() {
   const near = game.near
   if (!near) return
   if (near.kind === 'shrine') {
+    playSfx('shrine')
     ui?.openTravel()
     return
   }
@@ -219,24 +300,28 @@ function doInteract() {
   if (!node.active) return
   const player = game.player
   if (node.type === 'qi') {
-    const gained = addQi(player, node.amount)
-    ui?.toast(`+${gained} Spirit Qi${player.qi >= qiMaxOf(player) ? ' — qi is full' : ''}`, 'jade')
+    const gained = gainQi(player, node.amount)
+    const full = player.qi >= qiMaxOf(player) - 0.01
+    ui?.toast(`+${formatNumber(Math.round(gained))} Spirit Qi${full ? ' — qi is full' : ''}`, 'jade')
     burstParticles(game, node.x, node.y, 22, '#9cf7e6', {
       speed: 90, life: 1, lift: 40, size: 4, gravity: -40,
     })
   } else if (node.type === 'herb') {
-    player.inventory[node.item] = (player.inventory[node.item] || 0) + node.amount
-    ui?.toast(`+${node.amount} ${ITEMS[node.item]?.name || 'Spirit Herb'}`, 'jade')
+    const amount = Math.max(1, Math.round(node.amount * gatherMultOf(player)))
+    player.inventory[node.item] = (player.inventory[node.item] || 0) + amount
+    ui?.toast(`+${formatNumber(amount)} ${ITEMS[node.item]?.name || 'Spirit Herb'}`, 'jade')
     burstParticles(game, node.x, node.y, 16, ITEMS[node.item]?.color || '#8fd47a', {
       speed: 80, life: 0.8, lift: 30, size: 3.5, gravity: -30,
     })
   } else if (node.type === 'ore') {
-    player.inventory[node.item] = (player.inventory[node.item] || 0) + node.amount
-    ui?.toast(`+${node.amount} ${ITEMS[node.item]?.name || 'Spirit Ore'}`, 'gold')
+    const amount = Math.max(1, Math.round(node.amount * gatherMultOf(player)))
+    player.inventory[node.item] = (player.inventory[node.item] || 0) + amount
+    ui?.toast(`+${formatNumber(amount)} ${ITEMS[node.item]?.name || 'Spirit Ore'}`, 'gold')
     burstParticles(game, node.x, node.y, 18, ITEMS[node.item]?.color || '#c9d3e0', {
       speed: 130, life: 0.7, size: 3.5, gravity: 120,
     })
   }
+  playSfx('gather')
   node.active = false
   node.respawnAt = game.time + 26
   game.near = null
@@ -263,6 +348,7 @@ function doDash() {
   player.dashTime = 0.17
   player.dashCd = 1.5
   player.invuln = Math.max(player.invuln, 0.36)
+  playSfx('dash')
   burstParticles(game, player.x, player.y, 14, '#bfe9ff', { speed: 120, life: 0.4, size: 3.5, gravity: 10 })
   game.shake = Math.max(game.shake, 3)
 }
@@ -273,11 +359,11 @@ function doNewGame() {
   game.dead = false
   game.started = true
   game.saveTimer = 0
-  enterZone('valley', ZONES.valley.spawn.x, ZONES.valley.spawn.y, { announce: false })
+  enterZone('map1', ZONES.map1.spawn.x, ZONES.map1.spawn.y, { announce: false })
   ui?.hideStart()
   ui?.hideDeath()
-  ui?.toast('Mortal Spirit Valley', 'gold')
-  ui?.toast('Gather qi. Temper the blade. Break the heavens.')
+  ui?.toast('Misty Bamboo Valley', 'gold')
+  ui?.toast('Gather qi. Temper the blade. Break the nine heavens.')
   saveGame(game.player)
 }
 
@@ -291,11 +377,11 @@ function doContinue() {
   game.dead = false
   game.started = true
   game.saveTimer = 0
-  const def = ZONES[game.player.zone] || ZONES.valley
+  const def = ZONES[game.player.zone] || ZONES.map1
   enterZone(def.id, game.player.x, game.player.y, { announce: false })
   ui?.hideStart()
   ui?.hideDeath()
-  ui?.toast(`Welcome back, ${REALMS[game.player.realm].name} cultivator.`, 'gold')
+  ui?.toast(`Welcome back, ${realmLabelOf(game.player)} cultivator.`, 'gold')
 }
 
 // ── input ────────────────────────────────────────────────────────────────────
@@ -345,7 +431,11 @@ window.addEventListener('keydown', e => {
   if (key === 'j') attack()
   else if (key === 'k' || key === ' ') doDash()
   else if (key === 'e') doInteract()
-  else if (key === 'r') {
+  else if (key === 'f') {
+    const result = doToggleFlight()
+    if (!result.ok) ui?.toast(result.message, 'danger')
+    else ui?.toast(result.message, 'jade')
+  } else if (key === 'r') {
     const result = doBreakthrough()
     if (result && !result.ok) ui?.toast(result.message, 'danger')
   } else if (key >= '1' && key <= '4') {
@@ -378,6 +468,9 @@ function update(dt) {
   game.portalLock = Math.max(0, game.portalLock - dt)
   player.dashCd = Math.max(0, player.dashCd - dt)
 
+  if (player.buffs?.surge > 0) player.buffs.surge = Math.max(0, player.buffs.surge - dt)
+  if (player.buffs?.jade > 0) player.buffs.jade = Math.max(0, player.buffs.jade - dt)
+
   // movement
   const dir = moveVector()
   const moving = Math.hypot(dir.x, dir.y) > 0.12
@@ -399,6 +492,9 @@ function update(dt) {
     player.vy += (targetVy - player.vy) * Math.min(1, dt * 14)
     player.x += player.vx * dt
     player.y += player.vy * dt
+    if (player.flight && moving && Math.random() < 0.35) {
+      player.trail.push({ x: player.x, y: player.y, facing: player.facing, life: 0.3 })
+    }
   }
   const pos = resolveCircle(game.world, player.x, player.y, player.r)
   player.x = pos.x
@@ -411,9 +507,17 @@ function update(dt) {
   if (game.portalLock <= 0) {
     for (const portal of game.world.def.portals) {
       if (Math.hypot(player.x - portal.x, player.y - portal.y) < portal.r * 0.7) {
+        if (portal.requiresGuardian && !player.bosses[portal.requiresGuardian]) {
+          const guardian = game.world.def.boss?.type
+          const name = guardian && game.enemies.find(e => e.id === guardian)?.name
+          ui?.toast(`${name || 'The region Guardian'} still bars the eastern road.`, 'danger')
+          game.portalLock = 2
+          break
+        }
         enterZone(portal.to, portal.tx, portal.ty, { announce: false })
         player.invuln = Math.max(player.invuln, 0.7)
         game.portalLock = 1
+        playSfx('shrine')
         ui?.toast(`Entering ${ZONES[portal.to].name}`, 'gold')
         saveGame(player)
         break
@@ -428,6 +532,7 @@ function update(dt) {
     if (dist < 190) game.safe = true
     if (!player.discovered[game.zoneId] && dist < 170) {
       player.discovered[game.zoneId] = true
+      playSfx('shrine')
       ui?.toast(`${shrine.name} remembered. Fast travel unlocked.`, 'gold')
       saveGame(player)
     }
@@ -473,7 +578,11 @@ function frame(now) {
   game.time += dt
 
   if (game.started && !game.paused && !game.dead) {
-    update(dt)
+    if (game.hitStop > 0) {
+      game.hitStop = Math.max(0, game.hitStop - dt)
+    } else {
+      update(dt)
+    }
   } else {
     game.shake = Math.max(0, game.shake - dt * 40)
   }
@@ -522,8 +631,13 @@ function boot() {
     },
     useItem: doUseItem,
     upgradeSword: doUpgradeSword,
+    temperSword: doTemperSword,
     travel: doTravel,
     respawn: doRespawn,
+    craft: doCraft,
+    acceptBounty: doAcceptBounty,
+    claimBounty: doClaimBounty,
+    toggleFlight: doToggleFlight,
   })
   game.ui = ui
 
@@ -533,9 +647,16 @@ function boot() {
   }
   game.onBossDefeated = enemy => {
     ui.toast(`${enemy.name} falls.`, 'gold')
-    ui.toast(`+${enemy.qi} Qi · the path opens.`, 'jade')
+    ui.toast(`+${formatNumber(enemy.qi)} Qi · the eastern road opens.`, 'jade')
     saveGame(game.player)
     checkVictory()
+  }
+  game.onEnemyKilled = enemy => {
+    const completed = recordBountyKill(game.player, enemy.zoneId)
+    if (completed) {
+      ui.toast('Bounty complete. Return to a wayshrine to claim it.', 'gold')
+      saveGame(game.player)
+    }
   }
 
   document.addEventListener('visibilitychange', () => {
