@@ -1,13 +1,15 @@
-// DOM interface: HUD, action bar, touch controls, sheets and overlays.
+// DOM interface: HUD, action bar, touch controls, shrine sheets and overlays.
 
-import { ARTS, REALMS, ITEMS, SWORDS, ZONES, ZONE_ORDER, realmOf, nextRealmOf } from './data.js'
 import {
-  maxHpOf, atkOf, speedOf, qiMaxOf, itemCount,
-  canUpgradeSword, upgradeCost, hasSave,
+  ARTS, REALMS, ITEMS, SWORDS, ZONES, ZONE_ORDER, RECIPES, BOSSES, GUARDIAN_IDS,
+  realmOf, stageOf, realmLabelOf, nextBreakthroughOf, formatNumber,
+} from './data.js'
+import {
+  maxHpOf, atkOf, speedOf, qiMaxOf, qiAbsorbOf, itemCount, herbCount, oreCount,
+  canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
 } from './state.js'
 import { drawMinimap } from './render.js'
-
-const VICTORY_BOSSES = ['jade_serpent', 'sword_wraith', 'sky_roc']
+import { isMuted, toggleMuted, playSfx } from './audio.js'
 
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag)
@@ -28,6 +30,12 @@ function tap(node, handler) {
   })
 }
 
+function button(label, className, handler) {
+  const node = el('button', className, label)
+  node.addEventListener('click', handler)
+  return node
+}
+
 export class UI {
   constructor(game, actions) {
     this.game = game
@@ -35,12 +43,12 @@ export class UI {
     this.root = document.getElementById('ui')
     this.sheetOpen = false
     this.sheetBody = null
-    this.sheetEl = null
     this.startOpen = true
     this.deathOpen = false
     this.victoryOpen = false
     this.lastObjective = ''
     this.lastZone = ''
+    this.breakthroughTimer = null
     this.build()
     this.syncPause()
   }
@@ -62,6 +70,7 @@ export class UI {
     this.buildHints()
     this.buildJoystick()
     this.buildToastStack()
+    this.buildBreakthroughBanner()
     this.buildSheet()
     this.buildStart()
     this.buildDeath()
@@ -72,7 +81,7 @@ export class UI {
 
   buildVitals() {
     this.portrait = el('div', 'vital-portrait', '☯')
-    this.realmChip = el('span', 'realm-chip', 'Qi Condensation')
+    this.realmChip = el('span', 'realm-chip', 'Initiate · Early')
     this.hpFill = el('div', 'bar-fill hp-fill')
     this.hpText = el('span', 'bar-text', '100 / 100')
     this.qiFill = el('div', 'bar-fill qi-fill')
@@ -115,7 +124,7 @@ export class UI {
     this.minimap = el('canvas', 'minimap')
     this.minimap.width = 132
     this.minimap.height = 132
-    this.zoneName = el('div', 'minimap-name', 'Mortal Spirit Valley')
+    this.zoneName = el('div', 'minimap-name', 'Misty Bamboo Valley')
     box.append(this.minimap, this.zoneName)
     this.root.append(box)
   }
@@ -125,9 +134,12 @@ export class UI {
     this.bossName = el('div', 'boss-name', '')
     this.bossTitle = el('div', 'boss-title', '')
     this.bossFill = el('div', 'boss-fill')
+    this.bossShieldFill = el('div', 'boss-shield-fill')
     const track = el('div', 'boss-track')
     track.append(this.bossFill)
-    this.bossBar.append(this.bossName, this.bossTitle, track)
+    const shieldTrack = el('div', 'boss-shield-track')
+    shieldTrack.append(this.bossShieldFill)
+    this.bossBar.append(this.bossName, this.bossTitle, track, shieldTrack)
     this.root.append(this.bossBar)
   }
 
@@ -151,11 +163,28 @@ export class UI {
     const bag = el('button', 'round-btn', '☰')
     bag.title = 'Bag & status (B)'
     const travel = el('button', 'round-btn', '✧')
-    travel.title = 'Fast travel (M)'
+    travel.title = 'Wayshrines & alchemy (M)'
+    this.muteBtn = el('button', 'round-btn mute-btn', '♪')
+    this.muteBtn.title = 'Toggle sound'
     tap(bag, () => this.openBag())
     tap(travel, () => this.openTravel())
-    wrap.append(bag, travel)
+    tap(this.muteBtn, () => {
+      const muted = toggleMuted()
+      this.updateMuteButton()
+      this.toast(muted ? 'Sound muted.' : 'Sound restored.', muted ? '' : 'jade')
+      if (!muted) playSfx('click')
+    })
+    this.updateMuteButton()
+    wrap.append(bag, travel, this.muteBtn)
     this.root.append(wrap)
+  }
+
+  updateMuteButton() {
+    if (!this.muteBtn) return
+    const muted = isMuted()
+    this.muteBtn.textContent = muted ? '✕' : '♪'
+    this.muteBtn.classList.toggle('muted', muted)
+    this.muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound')
   }
 
   buildActions() {
@@ -197,7 +226,7 @@ export class UI {
 
   buildHints() {
     const hint = el('div', 'desktop-hints',
-      'WASD move · J attack · K dash · 1–4 arts · E gather · B bag · M travel')
+      'WASD move · J combo · K dash · 1–4 arts · E gather · F flight · B bag · M shrines')
     this.root.append(hint)
   }
 
@@ -265,6 +294,13 @@ export class UI {
     this.root.append(this.toastStack)
   }
 
+  buildBreakthroughBanner() {
+    this.btBanner = el('div', 'breakthrough-banner hidden')
+    this.btBanner.setAttribute('role', 'status')
+    this.btBanner.setAttribute('aria-live', 'polite')
+    this.root.append(this.btBanner)
+  }
+
   buildSheet() {
     this.sheetLayer = el('div', 'sheet-layer hidden')
     this.sheetPanel = el('div', 'sheet-panel')
@@ -295,27 +331,26 @@ export class UI {
     title.append(el('span', 'title-main', 'Nine Heavens'), el('span', 'title-sub', 'Wild Qi'))
     const tagline = el('p', 'start-tagline', 'An open-world cultivation RPG')
     const blurb = el('p', 'start-blurb',
-      'Walk the mortal valleys where qi still leaks from the earth. Gather spirit herbs, temper your blade, and break through realm after realm until the sky itself must answer.')
+      'Walk fourteen heavens from the misty valleys of the Initiate to the throne of the Demigod. Gather spirit qi, forge your blade, shatter guardian qi shields, and break through realm after realm until the sky itself must answer.')
 
     const buttons = el('div', 'start-buttons')
-    const begin = el('button', 'start-btn primary', 'Begin Cultivation')
-    begin.addEventListener('click', () => this.actions.newGame())
+    const begin = button('Begin Cultivation', 'start-btn primary', () => this.actions.newGame())
     buttons.append(begin)
     if (hasSave()) {
-      const cont = el('button', 'start-btn ghost', 'Continue Journey')
-      cont.addEventListener('click', () => this.actions.continueGame())
+      const cont = button('Continue Journey', 'start-btn ghost', () => this.actions.continueGame())
       buttons.append(cont)
     }
 
     const controls = el('div', 'start-controls')
     controls.append(
       el('span', '', 'WASD / joystick — move'),
-      el('span', '', 'J — attack'),
+      el('span', '', 'J — 3-hit combo'),
       el('span', '', 'K — dash'),
       el('span', '', '1–4 — arts'),
-      el('span', '', 'E — gather'),
+      el('span', '', 'E — gather / shrine'),
+      el('span', '', 'F — sword flight'),
       el('span', '', 'B — bag'),
-      el('span', '', 'M — fast travel'),
+      el('span', '', 'M — wayshrines'),
     )
 
     const card = el('div', 'start-card')
@@ -330,11 +365,9 @@ export class UI {
     card.append(
       el('div', 'death-glyph', '☾'),
       el('h2', '', 'Your Dao Falters'),
-      el('p', '', 'The world dims. You wake at the last wayshrine, lighter in silver but still breathing.'),
+      el('p', '', 'The world dims. You wake at the last wayshrine, lighter in silver but still breathing. Your realm, arts, and discoveries remain.'),
     )
-    const btn = el('button', 'start-btn primary', 'Return to the Wayshrine')
-    btn.addEventListener('click', () => this.actions.respawn())
-    card.append(btn)
+    card.append(button('Return to the Wayshrine', 'start-btn primary', () => this.actions.respawn()))
     this.deathLayer.append(card)
     this.root.append(this.deathLayer)
   }
@@ -344,14 +377,12 @@ export class UI {
     const card = el('div', 'victory-card')
     card.append(
       el('div', 'victory-glyph', '☀'),
-      el('h2', '', 'Ascension'),
-      el('p', '', 'The three guardians are fallen and the last veil parts. Your mortal shell burns away like morning mist — what remains is a name the heavens will remember.'),
+      el('h2', '', 'Immortal Ascension'),
+      el('p', '', 'The fourteen guardians are fallen and the Nine-Heavens Throne answers your name. Your mortal shell burns away like morning mist — what remains is a sovereign of the wild qi, free to wander every heaven and push beyond Demigod +1 forever.'),
     )
     this.victoryStats = el('div', 'victory-stats')
     card.append(this.victoryStats)
-    const btn = el('button', 'start-btn primary', 'Continue Wandering')
-    btn.addEventListener('click', () => this.hideVictory())
-    card.append(btn)
+    card.append(button('Continue Wandering', 'start-btn primary', () => this.hideVictory()))
     this.victoryLayer.append(card)
     this.root.append(this.victoryLayer)
   }
@@ -379,7 +410,6 @@ export class UI {
   showVictory() {
     if (this.victoryOpen) return
     const player = this.game.player
-    const realm = realmOf(player)
     const total = Math.max(0, Math.round(player.playtime || 0))
     const mins = Math.floor(total / 60)
     const secs = total % 60
@@ -391,12 +421,15 @@ export class UI {
       return row
     }
     this.victoryStats.append(
-      stat('Final realm', realm.name),
-      stat('Guardians felled', String(VICTORY_BOSSES.length)),
-      stat('Beasts felled', String(player.kills || 0)),
+      stat('Final realm', realmLabelOf(player)),
+      stat('Guardians felled', `${GUARDIAN_IDS.filter(id => player.bosses[id]).length} / ${GUARDIAN_IDS.length}`),
+      stat('Demigod tier', `+${Math.max(1, player.demigodTier | 0 || 1)}`),
+      stat('Beasts felled', formatNumber(player.kills || 0)),
       stat('Journey', `${mins}m ${String(secs).padStart(2, '0')}s`),
+      stat('Permanent bonus', `+${Math.round((player.permanentBonus || 0) * 100)}%`),
     )
     this.victoryLayer.classList.remove('hidden')
+    playSfx('victory')
     this.syncPause()
   }
 
@@ -404,6 +437,28 @@ export class UI {
     this.victoryOpen = false
     this.victoryLayer.classList.add('hidden')
     this.syncPause()
+  }
+
+  showBreakthrough(result) {
+    const wasHidden = this.btBanner.classList.contains('hidden')
+    this.btBanner.innerHTML = ''
+    const kicker = result.kind === 'demigod'
+      ? 'DEMIGOD ADVANCE'
+      : result.kind === 'realm' ? 'MAJOR REALM BREAKTHROUGH' : 'MINOR STAGE BREAKTHROUGH'
+    const head = el('div', 'btb-head')
+    head.append(el('span', 'btb-kicker', kicker), el('span', 'btb-glyph', result.kind === 'realm' || result.kind === 'demigod' ? '✦' : '☯'))
+    const title = el('div', 'btb-title', result.label)
+    const lines = el('div', 'btb-lines')
+    for (const line of result.lines || []) lines.append(el('span', 'btb-line', line))
+    const perk = el('div', 'btb-perk', result.perk || '')
+    this.btBanner.append(head, title, lines, perk)
+    this.btBanner.classList.remove('hidden')
+    this.btBanner.classList.remove('pulse')
+    void this.btBanner.offsetWidth
+    this.btBanner.classList.add('pulse')
+    if (wasHidden) playSfx('breakthrough')
+    clearTimeout(this.breakthroughTimer)
+    this.breakthroughTimer = setTimeout(() => this.btBanner.classList.add('hidden'), 6000)
   }
 
   toast(text, tone = '') {
@@ -414,7 +469,7 @@ export class UI {
     setTimeout(() => {
       node.classList.remove('in')
       setTimeout(() => node.remove(), 320)
-    }, 3000)
+    }, 3200)
   }
 
   openSheet(title, subtitle, content) {
@@ -422,6 +477,7 @@ export class UI {
     this.sheetSubtitle.textContent = subtitle || ''
     this.sheetBody.innerHTML = ''
     this.sheetBody.append(content)
+    this.sheetBody.scrollTop = 0
     this.sheetLayer.classList.remove('hidden')
     this.sheetOpen = true
     this.syncPause()
@@ -445,19 +501,17 @@ export class UI {
   renderBag(content) {
     const player = this.game.player
     const realm = realmOf(player)
-    const next = nextRealmOf(player)
+    const next = nextBreakthroughOf(player)
     content.innerHTML = ''
 
     const realmBlock = el('div', 'bag-realm')
-    realmBlock.append(
-      el('div', 'bag-realm-glyph', realm.glyph),
-      el('div', 'bag-realm-text'),
-    )
+    realmBlock.append(el('div', 'bag-realm-glyph', realm.glyph), el('div', 'bag-realm-text'))
     const rt = realmBlock.lastChild
     rt.append(
-      el('strong', '', realm.name),
+      el('strong', '', realmLabelOf(player)),
       el('span', 'small', realm.note),
-      el('span', 'small', next ? `Next: ${next.name}` : 'Final realm reached'),
+      el('span', 'small', `Next: ${next.label}`),
+      el('span', 'small', realm.perk),
     )
     content.append(realmBlock)
 
@@ -466,7 +520,7 @@ export class UI {
     const qiFill = el('div', 'bag-qi-fill')
     qiFill.style.width = `${Math.min(100, player.qi / qiMax * 100)}%`
     qiTrack.append(qiFill)
-    content.append(el('div', 'bag-qi-label', `Spirit Qi ${Math.floor(player.qi)} / ${qiMax}`), qiTrack)
+    content.append(el('div', 'bag-qi-label', `Spirit Qi ${formatNumber(player.qi)} / ${formatNumber(qiMax)}`), qiTrack)
 
     const stats = el('div', 'bag-stats')
     const stat = (label, value) => {
@@ -475,28 +529,71 @@ export class UI {
       return s
     }
     stats.append(
-      stat('Attack', String(atkOf(player))),
-      stat('Max HP', String(maxHpOf(player))),
-      stat('Move speed', String(speedOf(player))),
-      stat('Beasts felled', String(player.kills)),
+      stat('Attack', formatNumber(atkOf(player))),
+      stat('Max HP', formatNumber(maxHpOf(player))),
+      stat('Move speed', formatNumber(speedOf(player))),
+      stat('Qi absorption', `${qiAbsorbOf(player).toFixed(2)}×`),
+      stat('Art power', `${(REALMS[player.realm]?.art || 1).toFixed(2)}×`),
+      stat('Gathering', `${(REALMS[player.realm]?.gather || 1).toFixed(2)}×`),
     )
     content.append(stats)
+
+    // temporary effects
+    const buffBits = []
+    if (player.buffs?.surge > 0) buffBits.push(`Spirit Surge ${Math.ceil(player.buffs.surge)}s`)
+    if (player.buffs?.jade > 0) buffBits.push(`Jade Body ${Math.ceil(player.buffs.jade)}s`)
+    if (player.pendingBreakthroughBonus > 0) buffBits.push(`Breakthrough Pill ready (+${Math.round(player.pendingBreakthroughBonus * 100)}%)`)
+    if (player.bounty) buffBits.push(`Bounty ${player.bounty.have}/${player.bounty.need} in ${ZONES[player.bounty.zone]?.name || 'the wilds'}`)
+    if (buffBits.length) {
+      const buffBlock = el('div', 'bag-buffs')
+      buffBlock.append(el('span', 'bag-section-title', 'ACTIVE EFFECTS'))
+      for (const bit of buffBits) buffBlock.append(el('span', 'buff-chip', bit))
+      content.append(buffBlock)
+    }
+
+    // sword flight
+    const flightBlock = el('div', 'bag-section')
+    flightBlock.append(el('div', 'bag-section-title', 'SPIRIT SWORD FLIGHT'))
+    if (player.realm >= 2) {
+      const row = el('div', 'sword-row flight-row')
+      const info = el('div', 'sword-info')
+      info.append(
+        el('strong', '', player.flight ? 'Flight engaged' : 'Flight resting'),
+        el('span', 'small', player.flight
+          ? 'You ride the blade at +45% movement speed. A glowing sword trail follows you.'
+          : 'Toggle Spirit Sword Flight for +45% movement speed and a glowing sword trail.'),
+      )
+      row.append(el('div', 'sword-glyph', '⚔'), info)
+      row.append(button(player.flight ? 'Land' : 'Take Flight', 'small-btn', () => {
+        const result = this.actions.toggleFlight()
+        this.toast(result.message, result.ok ? 'jade' : 'danger')
+        this.renderBag(content)
+      }))
+      flightBlock.append(row)
+    } else {
+      flightBlock.append(el('div', 'small muted', 'Unlocked at the Master realm.'))
+    }
+    content.append(flightBlock)
 
     // sword
     const sword = SWORDS[player.swordTier] || SWORDS[0]
     const nextSword = SWORDS[player.swordTier + 1]
+    const temper = Math.max(0, player.forgeTemper | 0)
     const swordBlock = el('div', 'bag-section')
     swordBlock.append(el('div', 'bag-section-title', 'EQUIPPED BLADE'))
     const swordRow = el('div', 'sword-row')
     const swordInfo = el('div', 'sword-info')
-    swordInfo.append(el('strong', '', sword.name), el('span', 'small', `${sword.desc}  (+${sword.bonus} ATK)`))
+    swordInfo.append(
+      el('strong', '', sword.name),
+      el('span', 'small', `${sword.desc}  (+${formatNumber(sword.bonus)} ATK${temper ? ` · tempered ×${temper}` : ''})`),
+    )
     swordRow.append(el('div', 'sword-glyph', '⚔'), swordInfo)
     if (nextSword) {
       const upgrade = el('button', 'small-btn', `Forge ${nextSword.name}`)
       const cost = upgradeCost(player)
       const check = canUpgradeSword(player)
       const costLine = el('div', 'cost-line')
-      for (const [id, need] of Object.entries(cost)) {
+      for (const [id, need] of Object.entries(cost || {})) {
         const have = itemCount(player, id)
         costLine.append(el('span', `cost-chip ${have >= need ? 'ok' : 'missing'}`, `${ITEMS[id]?.name || id} ${have}/${need}`))
       }
@@ -509,7 +606,20 @@ export class UI {
       swordRow.append(upgrade)
       swordBlock.append(swordRow, costLine)
     } else {
-      swordBlock.append(swordRow, el('div', 'small', 'This blade has reached its final form.'))
+      swordBlock.append(swordRow)
+      const temperLine = el('div', 'cost-line')
+      for (const [id, need] of Object.entries(temperCost(player) || {})) {
+        const have = itemCount(player, id)
+        temperLine.append(el('span', `cost-chip ${have >= need ? 'ok' : 'missing'}`, `${ITEMS[id]?.name || id} ${have}/${need}`))
+      }
+      swordBlock.append(temperLine)
+      const temperBtn = button(`Temper Blade ×${temper + 1}`, 'small-btn wide-btn', () => {
+        const result = this.actions.temperSword()
+        this.toast(result.message, result.ok ? 'jade' : 'danger')
+        this.renderBag(content)
+      })
+      temperBtn.disabled = !canTemperSword(player).ok
+      swordBlock.append(temperBtn)
     }
     content.append(swordBlock)
 
@@ -525,15 +635,13 @@ export class UI {
       row.append(el('span', 'item-dot'), el('div', 'item-info'))
       row.firstChild.style.background = item.color
       const info = row.lastChild
-      info.append(el('strong', '', `${item.name} ×${count}`), el('span', 'small', item.desc || ''))
-      if (item.kind === 'herb') {
-        const use = el('button', 'small-btn', 'Use')
-        use.addEventListener('click', () => {
+      info.append(el('strong', '', `${item.name} ×${formatNumber(count)}`), el('span', 'small', item.desc || ''))
+      if (item.kind === 'herb' || item.kind === 'pill') {
+        row.append(button('Use', 'small-btn', () => {
           const result = this.actions.useItem(id)
           this.toast(result.message, result.ok ? 'jade' : 'danger')
           this.renderBag(content)
-        })
-        row.append(use)
+        }))
       }
       inv.append(row)
     }
@@ -547,8 +655,9 @@ export class UI {
       row.append(el('span', 'art-row-glyph', art.glyph), el('div', 'art-row-info'))
       const info = row.lastChild
       const cool = this.game.cooldowns[i] || 0
+      const effective = artCooldownOf(player, art.cd)
       info.append(...[
-        el('strong', '', `${art.name}  ·  ${art.cd}s`),
+        el('strong', '', `${art.name}  ·  ${effective.toFixed(1)}s`),
         el('span', 'small', art.desc),
         cool > 0 ? el('span', 'small cool', `Cooling down — ${cool.toFixed(1)}s`) : null,
       ].filter(Boolean))
@@ -559,31 +668,122 @@ export class UI {
 
   openTravel() {
     if (this.startOpen || this.deathOpen) return
-    const player = this.game.player
     const content = el('div', 'travel')
-    content.append(el('p', 'small', 'Wayshrines remember the shape of your qi. Only shrines you have found can be reached.'))
-    for (const id of ZONE_ORDER) {
+    this.renderShrine(content)
+    this.openSheet('Wayshrines & Alchemy', 'Fast travel, brew pills, and take shrine bounties.', content)
+  }
+
+  renderShrine(content) {
+    const player = this.game.player
+    content.innerHTML = ''
+    content.append(el('p', 'small', 'Only wayshrines you have discovered can be reached. Shatter a guardian’s qi shield to open the eastern road.'))
+
+    // Fast travel map
+    const mapHead = el('div', 'sheet-section-head')
+    mapHead.append(el('span', 'bag-section-title', 'WAYSHRINE MAP'), el('span', 'small', `${Object.keys(player.discovered).length}/14 discovered`))
+    content.append(mapHead)
+    const map = el('div', 'shrine-map')
+    for (let index = 0; index < ZONE_ORDER.length; index++) {
+      const id = ZONE_ORDER[index]
       const zone = ZONES[id]
       const known = !!player.discovered[id]
-      const row = el('div', `travel-row ${known ? '' : 'locked'}`)
-      const info = el('div', 'travel-info')
-      info.append(el('strong', '', zone.name), el('span', 'small', known ? zone.subtitle : 'Wayshrine not yet found'))
-      row.append(el('span', 'travel-mark', known ? '✧' : '?'), info)
+      const guardian = BOSSES[zone.boss.type]
+      const felled = !!player.bosses[zone.boss.type]
+      const row = el('div', `shrine-row ${known ? '' : 'locked'} ${id === this.game.zoneId ? 'current' : ''}`)
+      const mark = el('span', 'shrine-mark', known ? (felled ? '✦' : '✧') : '?')
+      const info = el('div', 'shrine-info')
+      info.append(
+        el('strong', '', `${index + 1}. ${zone.name}`),
+        el('span', 'small', known
+          ? `${guardian?.name || 'Guardian'} — ${felled ? 'felled' : 'still guards the road'}`
+          : 'Wayshrine not yet found'),
+      )
+      row.append(mark, info)
       if (id === this.game.zoneId) {
-        row.append(el('span', 'here-chip', 'You are here'))
+        row.append(el('span', 'here-chip', 'Here'))
       } else {
-        const go = el('button', 'small-btn', 'Travel')
-        go.disabled = !known
-        go.addEventListener('click', () => {
+        const go = button('Travel', 'small-btn', () => {
           const result = this.actions.travel(id)
-          this.closeSheet()
+          if (result.ok) this.closeSheet()
           this.toast(result.message, result.ok ? 'gold' : 'danger')
         })
+        go.disabled = !known
         row.append(go)
       }
-      content.append(row)
+      map.append(row)
     }
-    this.openSheet('Fast Travel', 'Step between remembered wayshrines.', content)
+    content.append(map)
+
+    // Alchemy
+    const alchemy = el('div', 'bag-section')
+    const alchemyHead = el('div', 'sheet-section-head')
+    alchemyHead.append(el('span', 'bag-section-title', 'WAYSHRINE ALCHEMY'))
+    alchemyHead.append(el('span', 'small', `${herbCount(player)} herbs · ${oreCount(player)} ore`))
+    alchemy.append(alchemyHead)
+    for (const recipe of Object.values(RECIPES)) {
+      const row = el('div', 'recipe-row')
+      row.append(el('span', 'recipe-glyph', recipe.id === 'surge' ? '☯' : recipe.id === 'jade' ? '❀' : '✦'))
+      const info = el('div', 'recipe-info')
+      info.append(el('strong', '', recipe.name), el('span', 'small', recipe.desc))
+      const cost = el('div', 'recipe-cost')
+      cost.append(el('span', `cost-chip ${herbCount(player) >= recipe.herbs ? 'ok' : 'missing'}`, `${recipe.herbs} herbs`))
+      if (recipe.ores) cost.append(el('span', `cost-chip ${oreCount(player) >= recipe.ores ? 'ok' : 'missing'}`, `${recipe.ores} ore`))
+      row.append(info)
+      const brew = button('Brew', 'small-btn', () => {
+        const result = this.actions.craft(recipe.id)
+        this.toast(result.message, result.ok ? 'jade' : 'danger')
+        if (result.ok) this.renderShrine(content)
+      })
+      brew.disabled = !canCraft(player, recipe.id).ok
+      row.append(brew)
+      row.append(cost)
+      alchemy.append(row)
+    }
+    content.append(alchemy)
+
+    // Bounty
+    const bountyBlock = el('div', 'bag-section')
+    bountyBlock.append(el('span', 'bag-section-title', 'WAYSHRINE BOUNTY'))
+    const zone = ZONES[this.game.zoneId]
+    const bounty = player.bounty
+    if (!bounty) {
+      const row = el('div', 'bounty-box')
+      const info = el('div', 'bounty-info')
+      info.append(
+        el('strong', '', `Cull ${4 + zone.index * 2} beasts`),
+        el('span', 'small', `Repeatable work in ${zone.name}. Rewards silver, regional ore, and Spirit Crystals for forging.`),
+      )
+      row.append(el('span', 'bounty-glyph', '☠'), info)
+      row.append(button('Accept', 'small-btn', () => {
+        const result = this.actions.acceptBounty()
+        this.toast(result.message, result.ok ? 'gold' : 'danger')
+        if (result.ok) this.renderShrine(content)
+      }))
+      bountyBlock.append(row)
+    } else {
+      const row = el('div', 'bounty-box active')
+      const info = el('div', 'bounty-info')
+      const done = bounty.have >= bounty.need
+      info.append(
+        el('strong', '', done ? 'Bounty complete' : 'Bounty in progress'),
+        el('span', 'small', `${bounty.have}/${bounty.need} beasts culled in ${ZONES[bounty.zone]?.name || 'the wilds'}.`),
+      )
+      const track = el('div', 'bounty-track')
+      const fill = el('div', 'bounty-fill')
+      fill.style.width = `${Math.min(100, bounty.have / bounty.need * 100)}%`
+      track.append(fill)
+      info.append(track)
+      row.append(el('span', 'bounty-glyph', done ? '✦' : '☠'), info)
+      if (done) {
+        row.append(button('Claim', 'small-btn', () => {
+          const result = this.actions.claimBounty()
+          this.toast(result.message, result.ok ? 'gold' : 'danger')
+          if (result.ok) this.renderShrine(content)
+        }))
+      }
+      bountyBlock.append(row)
+    }
+    content.append(bountyBlock)
   }
 
   // ── per-frame HUD ──────────────────────────────────────────────────────────
@@ -596,27 +796,27 @@ export class UI {
     const qiMax = qiMaxOf(player)
 
     setText(this.portrait, realm.glyph)
-    setText(this.realmChip, realm.short || realm.name)
+    setText(this.realmChip, realmLabelOf(player))
     this.hpFill.style.width = `${Math.max(0, Math.min(100, player.hp / maxHp * 100))}%`
     this.qiFill.style.width = `${Math.max(0, Math.min(100, player.qi / qiMax * 100))}%`
-    setText(this.hpText, `${Math.ceil(Math.max(0, player.hp))} / ${maxHp}`)
-    setText(this.qiText, `${Math.floor(player.qi)} / ${qiMax}`)
-    setText(this.silverText, String(player.silver))
-    setText(this.stoneText, String(player.stones))
-    setText(this.killText, String(player.kills))
+    setText(this.hpText, `${formatNumber(Math.ceil(Math.max(0, player.hp)))} / ${formatNumber(maxHp)}`)
+    setText(this.qiText, `${formatNumber(Math.floor(player.qi))} / ${formatNumber(qiMax)}`)
+    setText(this.silverText, formatNumber(player.silver))
+    setText(this.stoneText, formatNumber(player.stones))
+    setText(this.killText, formatNumber(player.kills))
 
-    const ready = player.qi >= qiMax && player.realm < REALMS.length - 1
+    const ready = player.qi >= qiMax - 0.01
     this.breakthrough.classList.toggle('hidden', !ready)
     if (ready) {
-      const next = REALMS[player.realm + 1]
-      setText(this.breakthrough.lastChild, `Break through to ${next.name}`)
+      setText(this.breakthrough.lastChild, nextBreakthroughOf(player).label)
     }
 
     // art cooldowns
     for (let i = 0; i < ARTS.length; i++) {
       const cd = game.cooldowns[i] || 0
       const art = ARTS[i]
-      const pct = cd > 0 ? cd / art.cd : 0
+      const max = game.cooldownMax?.[i] || artCooldownOf(player, art.cd)
+      const pct = cd > 0 ? cd / Math.max(0.001, max) : 0
       const ui = this.artButtons[i]
       ui.cd.style.height = `${pct * 100}%`
       ui.button.classList.toggle('cooling', cd > 0)
@@ -630,6 +830,13 @@ export class UI {
       setText(this.bossName, boss.name)
       setText(this.bossTitle, boss.title || '')
       this.bossFill.style.width = `${Math.max(0, boss.hp / boss.maxHp * 100)}%`
+      if (boss.maxShield > 0) {
+        this.bossShieldFill.style.width = `${Math.max(0, boss.shield / boss.maxShield * 100)}%`
+        this.bossShieldFill.classList.toggle('broken', boss.shieldBroken)
+        this.bossBar.classList.add('has-shield')
+      } else {
+        this.bossBar.classList.remove('has-shield')
+      }
     } else {
       this.bossBar.classList.add('hidden')
     }
@@ -639,8 +846,10 @@ export class UI {
     if (near) {
       this.prompt.classList.remove('hidden')
       setText(this.promptText, near.kind === 'node'
-        ? `${near.obj.label}  ·  ${near.obj.type === 'qi' ? '+' + near.obj.amount + ' Qi' : '+' + (ITEMS[near.obj.item]?.name || '')}`
-        : `Rest at ${near.obj.name}`)
+        ? `${near.obj.label}  ·  ${near.obj.type === 'qi'
+          ? `+${formatNumber(near.obj.amount)} Qi × absorption`
+          : `+${ITEMS[near.obj.item]?.name || 'resource'}`}`
+        : `Rest at ${near.obj.name} — travel, alchemy & bounties`)
       this.interactBtn.classList.remove('hidden')
       setText(this.interactBtn.lastChild, near.kind === 'node' ? 'Gather' : 'Shrine')
     } else {
@@ -649,21 +858,23 @@ export class UI {
     }
 
     // objective
+    const zone = ZONES[game.zoneId]
+    const guardianId = zone?.boss?.type
+    const guardian = guardianId ? BOSSES[guardianId] : null
+    const felledCount = GUARDIAN_IDS.filter(id => player.bosses[id]).length
     let objective
-    if (player.realm < 1) {
-      objective = `Gather Spirit Qi and break through to ${REALMS[1].name}.`
-    } else if (!player.bosses.jade_serpent) {
-      objective = 'Slay the Jade Serpent at the Jade Spring, then seek the eastern gate.'
-    } else if (!player.bosses.sword_wraith) {
-      objective = 'Cross into the Ancient Sword Ruin and defeat the Sword Wraith.'
-    } else if (!player.bosses.sky_roc) {
-      objective = 'Climb Cloud Peak and face the Sky-Splitting Roc at the altar.'
+    if (guardian && !player.bosses[guardianId]) {
+      objective = `Defeat ${guardian.name}, Guardian of ${zone.name}, and shatter its qi shield.`
+    } else if (zone && zone.index < ZONE_ORDER.length - 1) {
+      objective = `The road east is open. Seek ${ZONES[ZONE_ORDER[zone.index + 1]].name}.`
+    } else if (felledCount < GUARDIAN_IDS.length) {
+      objective = `Guardians felled ${felledCount}/${GUARDIAN_IDS.length}. Seek the remaining heavens.`
     } else if (player.realm < REALMS.length - 1) {
-      objective = `Your dao is not yet complete. Ascend to ${REALMS[REALMS.length - 1].name}.`
+      objective = 'All Guardians are fallen. Reach Demigod to complete your ascension.'
     } else if (player.ascended) {
-      objective = 'You have ascended. Wander the world you once called mortal.'
+      objective = `Immortal Ascension achieved. Push Demigod +${Math.max(1, player.demigodTier | 0 || 1)} and wander all 14 heavens.`
     } else {
-      objective = 'You stand at the summit of the mortal world.'
+      objective = 'You stand at the summit of the Nine Heavens.'
     }
     if (objective !== this.lastObjective) {
       this.lastObjective = objective
