@@ -34,7 +34,7 @@ const STAGE_GROWTH = 1.10
 const REALM_GROWTH = 1.25
 const SPEED_GROWTH_EXP = 0.1
 const SPEED_GROWTH_CAP = 2.2
-const REALM_CHANCE_PENALTY = 0.10
+const REALM_CHANCE_PENALTY = 0.05
 const STAGE_CHANCE_PENALTY = 0.025
 const MIN_BREAKTHROUGH_CHANCE = 0.10
 
@@ -56,7 +56,7 @@ export function breakthroughScaleOf(player) {
 }
 
 // Breakthroughs are never guaranteed for long: each completed stage lowers the
-// next attempt by 2.5%, each completed realm by 10%, floored at 10%. Pills add
+// next attempt by 2.5%, each completed realm by 5%, floored at 10%. Pills add
 // a temporary bonus that is consumed by the next successful breakthrough.
 export function breakthroughChanceOf(player) {
   const penalty = stageBreakthroughs(player) * STAGE_CHANCE_PENALTY
