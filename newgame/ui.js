@@ -8,7 +8,7 @@ import {
   maxHpOf, atkOf, speedOf, qiMaxOf, qiAbsorbOf, itemCount, herbCount, oreCount,
   canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
   meditationRateOf, armorUpgradeCost, canUpgradeArmor, upgradeArmor,
-  canUpgradeJade, upgradeJade,
+  canUpgradeJade, jadeUpgradeCost, upgradeJade,
 } from './state.js'
 import { drawMinimap } from './render.js'
 import { isMuted, toggleMuted, playSfx } from './audio.js'

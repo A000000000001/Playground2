@@ -725,7 +725,7 @@ export function loadGame() {
       swordTier: clamp(Number(data.swordTier) | 0, 0, SWORDS.length - 1),
       forgeTemper: Math.max(0, Number(data.forgeTemper) | 0),
       armorTier: clamp(Number(data.armorTier) || 0, 0, ARMORS.length - 1),
-      jadeTier: clamp(Number(data.jadeTier) || 0, JADES.length - 1),
+      jadeTier: clamp(Number(data.jadeTier) || 0, 0, JADES.length - 1),
       inventory: data.inventory && typeof data.inventory === 'object' ? { ...data.inventory } : {},
       discovered: migrateDiscovered(data.discovered),
       bosses: migrateBosses(data.bosses),

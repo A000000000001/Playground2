@@ -20,7 +20,7 @@
 
 ## Nine Heavens: Wild Qi
 
-An open-world 2D cultivation RPG. Cross fourteen connected heavens, gather spirit qi and herbs, forge ten blades, brew alchemy at wayshrines, and break through fourteen realms and endless Demigod tiers until the sky itself must answer.
+An open-world 2D cultivation RPG. Cross fourteen connected heavens, gather herbs and ore, meditate to draw uncapped spirit qi, forge ten blades, armor, and jade at the bag, brew alchemy at wayshrines, take quests from each region's Elder, and break through fourteen realms and endless Demigod tiers until the sky itself must answer.
 
 ### Play
 
@@ -30,7 +30,7 @@ Open `index.html` through any static server, or run the project's preview. The g
 - **Attack** — `J` or the gold attack button (3-hit combo with knockback and hit-stop)
 - **Dash** — `K` or `Space` (brief invulnerability)
 - **Arts** — `1`–`4` (azure slash, flying sword, thunder palm, spirit bloom)
-- **Gather / rest** — `E`
+- **Gather / meditate / speak** — `E`
 - **Sword flight** — `F` (unlocks at Master)
 - **Bag & status** — `B`
 - **Minimap** — `M` (expand / collapse; Wayshrines & Alchemy is the ✧ button)
@@ -41,7 +41,9 @@ Open `index.html` through any static server, or run the project's preview. The g
 
 Fourteen regions run east from the **Misty Bamboo Valley** to the **Primordial Nine-Heavens Throne**, each with its own biome, herbs, ore, beasts, wayshrine, landmark, and shielded guardian. Guardians raise a qi shield and telegraph wide AoE strikes; break the shield to stun them and expose +50% damage.
 
-Wayshrines heal, reveal the map, unlock fast travel, brew alchemy, and offer repeatable bounties. Forge and temper your blade at the bag, and collect all fourteen guardian kills to trigger **Immortal Ascension** — then keep wandering as a Demigod and push `Demigod +1`, `+2`, and beyond forever.
+Spirit qi rises from meditation circles rather than the ground. Each region's Elder offers a guardian quest: accept it, fell the region Guardian, then return to the Elder for silver, ore, and spirit crystals.
+
+Wayshrines heal, reveal the map, unlock fast travel, brew alchemy, and offer repeatable bounties. Forge and temper your blade for Attack, armor for Max HP, and jade for Max Qi at the bag, and collect all fourteen guardian kills to trigger **Immortal Ascension** — then keep wandering as a Demigod and push `Demigod +1`, `+2`, and beyond forever.
 
 ### Project layout
 
