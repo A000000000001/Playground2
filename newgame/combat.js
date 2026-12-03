@@ -363,7 +363,8 @@ function updateEnemies(game, dt) {  const player = game.player
     const dist = Math.hypot(dx, dy) || 0.001
     const homeDist = Math.hypot(enemy.x - enemy.homeX, enemy.y - enemy.homeY)
     const leashed = !!enemy.isBoss && homeDist > 700
-    const aggro = !game.dead && !leashed && dist < enemy.aggro
+    const sanctuary = !!game.safe && dist < 430
+    const aggro = !game.dead && !leashed && !sanctuary && dist < enemy.aggro
 
     if (enemy.stun > 0) {
       // frozen in place

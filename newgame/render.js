@@ -380,6 +380,18 @@ function drawShrines(ctx, game) {
   const t = game.time
   for (const s of game.world.def.shrines) {
     const known = game.player.discovered[game.zoneId]
+    const near = Math.hypot(game.player.x - s.x, game.player.y - s.y) < 190
+    if (near) {
+      ctx.save()
+      ctx.strokeStyle = 'rgba(255,225,150,0.22)'
+      ctx.lineWidth = 2
+      ctx.setLineDash([8, 10])
+      ctx.beginPath()
+      ctx.ellipse(s.x, s.y + 20, 74, 32, 0, 0, TAU)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.restore()
+    }
     // base
     ctx.fillStyle = 'rgba(20,24,26,0.4)'
     ctx.beginPath()
