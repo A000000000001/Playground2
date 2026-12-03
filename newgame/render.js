@@ -42,6 +42,7 @@ export function render(game) {
   drawLandmarks(ctx, game)
   drawPortals(ctx, game)
   drawShrines(ctx, game)
+  drawMeditationZones(ctx, game)
   drawNodes(ctx, game)
   drawObstacles(ctx, game)
   drawTelegraphs(ctx, game)
@@ -658,6 +659,113 @@ function drawShrines(ctx, game) {
       ctx.restore()
     }
   }
+}
+
+function drawMeditationZones(ctx, game) {
+  const zone = game.world.def.meditation
+  if (!zone) return
+  const t = game.time
+  const player = game.player
+  const near = Math.hypot(player.x - zone.x, player.y - zone.y) < zone.r + 34
+  const active = player.meditating
+  const aura = game.world.def.glow
+  const pulse = 0.55 + Math.sin(t * 1.8) * 0.16
+
+  ctx.save()
+  // soft ground glow
+  const halo = ctx.createRadialGradient(zone.x, zone.y, 8, zone.x, zone.y, zone.r + 22)
+  halo.addColorStop(0, rgba(aura, 0.28 + (active ? 0.16 : 0)))
+  halo.addColorStop(0.65, rgba(aura, 0.12))
+  halo.addColorStop(1, rgba(aura, 0))
+  ctx.fillStyle = halo
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y, zone.r + 22, (zone.r + 22) * 0.66, 0, 0, TAU)
+  ctx.fill()
+
+  // stone rim and inner floor
+  ctx.strokeStyle = `rgba(240,232,210,${near ? 0.5 : 0.3})`
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y, zone.r * 0.8, zone.r * 0.52, 0, 0, TAU)
+  ctx.stroke()
+  ctx.strokeStyle = rgba(aura, 0.32 + pulse * 0.22)
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y, zone.r * 0.62, zone.r * 0.4, 0, 0, TAU)
+  ctx.stroke()
+
+  // eight petals
+  ctx.save()
+  ctx.translate(zone.x, zone.y)
+  ctx.rotate(t * 0.1)
+  for (let i = 0; i < 8; i++) {
+    const angle = i / 8 * TAU
+    ctx.save()
+    ctx.rotate(angle)
+    ctx.fillStyle = rgba(aura, 0.16 + pulse * 0.12)
+    ctx.beginPath()
+    ctx.ellipse(zone.r * 0.54, 0, zone.r * 0.24, zone.r * 0.1, 0, 0, TAU)
+    ctx.fill()
+    ctx.restore()
+  }
+  ctx.restore()
+
+  // central cushion and floating qi pearl
+  ctx.fillStyle = 'rgba(26,34,32,0.82)'
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y + 8, 31, 15, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(73,94,82,0.9)'
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y + 2, 26, 12, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = rgba(aura, 0.55)
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.ellipse(zone.x, zone.y + 2, 26, 12, 0, 0, TAU)
+  ctx.stroke()
+
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const pearl = 0.6 + Math.sin(t * 2.4) * 0.22
+  const pearlGlow = ctx.createRadialGradient(zone.x, zone.y - 38, 1, zone.x, zone.y - 38, 26)
+  pearlGlow.addColorStop(0, rgba(aura, pearl))
+  pearlGlow.addColorStop(1, rgba(aura, 0))
+  ctx.fillStyle = pearlGlow
+  ctx.beginPath()
+  ctx.arc(zone.x, zone.y - 38, 26, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = `rgba(245,255,245,${pearl})`
+  ctx.beginPath()
+  ctx.arc(zone.x, zone.y - 38 + Math.sin(t * 1.7) * 4, 3.4, 0, TAU)
+  ctx.fill()
+
+  // rising motes
+  for (let i = 0; i < 7; i++) {
+    const p = (t * 0.22 + i / 7) % 1
+    ctx.globalAlpha = (1 - p) * 0.7
+    ctx.fillStyle = aura
+    ctx.beginPath()
+    ctx.arc(zone.x + Math.sin(i * 2.3 + t * 0.6) * zone.r * 0.45,
+      zone.y + zone.r * 0.3 - p * 96, 2.2, 0, TAU)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+  ctx.restore()
+
+  if (near || active) {
+    ctx.font = '600 11px Georgia, serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = 'rgba(240,250,235,0.78)'
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+    ctx.lineWidth = 3
+    const label = active ? 'MEDITATING' : 'MEDITATION CIRCLE'
+    ctx.strokeText(label, zone.x, zone.y + zone.r * 0.66 + 24)
+    ctx.fillText(label, zone.x, zone.y + zone.r * 0.66 + 24)
+    ctx.textAlign = 'left'
+  }
+
+  ctx.restore()
 }
 
 function drawNodes(ctx, game) {
@@ -1609,6 +1717,44 @@ function drawPlayer(ctx, game) {
   }
 
   drawShadow(ctx, p.x, p.y, 16)
+
+  // Meditation halo — a seated lotus of drifting qi.
+  if (p.meditating) {
+    const aura = realm.aura || '#9cf0b5'
+    const pulse = 0.62 + Math.sin(t * 1.9) * 0.18
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    const halo = ctx.createRadialGradient(p.x, p.y - 6, 4, p.x, p.y - 6, 76)
+    halo.addColorStop(0, rgba(aura, 0.22 + pulse * 0.16))
+    halo.addColorStop(0.55, rgba(aura, 0.12))
+    halo.addColorStop(1, rgba(aura, 0))
+    ctx.fillStyle = halo
+    ctx.beginPath()
+    ctx.arc(p.x, p.y - 6, 76, 0, TAU)
+    ctx.fill()
+
+    ctx.strokeStyle = rgba(aura, 0.3 + pulse * 0.24)
+    ctx.lineWidth = 2
+    for (let i = 0; i < 3; i++) {
+      const orbit = 26 + i * 13 + Math.sin(t * 1.4 + i) * 3
+      ctx.beginPath()
+      ctx.ellipse(p.x, p.y + 2, orbit, orbit * 0.52, 0, t * (0.14 + i * 0.05), t * (0.14 + i * 0.05) + TAU * 0.72)
+      ctx.stroke()
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = t * 0.24 + i / 8 * TAU
+      const rad = 34 + Math.sin(t * 1.6 + i) * 5
+      ctx.fillStyle = rgba(aura, 0.5 + pulse * 0.2)
+      ctx.beginPath()
+      ctx.arc(p.x + Math.cos(a) * rad, p.y + Math.sin(a) * rad * 0.5 + 2, 2.2, 0, TAU)
+      ctx.fill()
+    }
+    ctx.fillStyle = `rgba(240,255,240,${0.42 + pulse * 0.2})`
+    ctx.beginPath()
+    ctx.arc(p.x, p.y - 40 + Math.sin(t * 1.8) * 3, 3, 0, TAU)
+    ctx.fill()
+    ctx.restore()
+  }
 
   // qi aura
   const realmIndex = Math.max(0, Math.min(REALMS.length - 1, p.realm | 0))

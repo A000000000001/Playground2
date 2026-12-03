@@ -159,7 +159,7 @@ function hitArc(game, originX, originY, angle, range, arc, color, damageMult, op
 }
 
 export function basicAttack(game) {
-  if (!game.started || game.paused || game.dead) return
+  if (!game.started || game.paused || game.dead || game.player?.meditating) return
   if (game.basicCd > 0) return
   const player = game.player
   if (!(game.comboTimer > 0)) game.comboIndex = 0
@@ -205,7 +205,7 @@ export function basicAttack(game) {
 }
 
 export function castArt(game, index) {
-  if (!game.started || game.paused || game.dead) return
+  if (!game.started || game.paused || game.dead || game.player?.meditating) return
   const art = ARTS[index]
   const player = game.player
   if (!art || game.cooldowns[index] > 0) return

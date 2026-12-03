@@ -7,11 +7,13 @@ import {
   createPlayer, loadGame, saveGame, clearSave,
   maxHpOf, speedOf, qiMaxOf, breakthrough,
   useItem as useItemState, upgradeSword as upgradeSwordState, temperSword as temperSwordState,
-  gatherMultOf, gainQi, craft as craftState,
+  gatherMultOf, gainQi, addQi, meditationRateOf, craft as craftState,
   acceptBounty as acceptBountyState, claimBounty as claimBountyState, recordBountyKill,
 } from './state.js'
 import { createZone, resolveCircle, nearestInteractable } from './world.js'
-import { spawnEnemies, updateCombat, basicAttack, castArt, burstParticles } from './combat.js'
+import {
+  spawnEnemies, updateCombat, basicAttack, castArt, burstParticles, addNumber,
+} from './combat.js'
 import { render } from './render.js'
 import { UI } from './ui.js'
 import { playSfx } from './audio.js'
@@ -80,6 +82,7 @@ function preparePlayer(player) {
   player.hp = Math.min(maxHpOf(player), player.hp)
   player.buffs = player.buffs || { surge: 0, jade: 0 }
   player.flight = !!player.flight && (player.realm | 0) >= 2
+  player.meditating = !!player.meditating
   return player
 }
 
@@ -99,6 +102,8 @@ function resetEffects() {
   game.hurtFlash = 0
   game.near = null
   game.portalLock = 0
+  game.meditationTick = 0
+  game.meditationShown = 0
 }
 
 // ── world lifecycle ───────────────────────────────────────────────────────────
@@ -160,6 +165,7 @@ function checkVictory() {
 
 function doBreakthrough() {
   if (!game.started || game.dead) return { ok: false, message: 'Not now.' }
+  if (game.player.meditating) return { ok: false, message: 'Rise from meditation first.' }
   const player = game.player
   const result = breakthrough(player)
   if (result.ok) {
@@ -243,6 +249,7 @@ function doClaimBounty() {
 
 function doToggleFlight() {
   const player = game.player
+  if (player.meditating) return { ok: false, message: 'Rise from meditation first.' }
   if ((player.realm | 0) < 2) return { ok: false, message: 'Spirit Sword Flight unlocks at the Master realm.' }
   player.flight = !player.flight
   burstParticles(game, player.x, player.y, 22, REALMS[player.realm].aura, {
@@ -258,6 +265,7 @@ function doToggleFlight() {
 }
 
 function doTravel(id) {
+  if (game.player.meditating) return { ok: false, message: 'Rise from meditation first.' }
   if (!ZONES[id]) return { ok: false, message: 'That road is closed.' }
   if (!game.player.discovered[id]) return { ok: false, message: 'You have not found that wayshrine.' }
   if (id === game.zoneId) return { ok: false, message: 'You are already here.' }
@@ -269,9 +277,52 @@ function doTravel(id) {
   return { ok: true, message: `Traveled to ${ZONES[id].name}.` }
 }
 
+function startMeditation() {
+  const player = game.player
+  if (!game.started || game.dead) return { ok: false, message: 'Not now.' }
+  if (player.meditating) return { ok: true }
+  player.meditating = true
+  game.meditationTick = 0
+  game.meditationShown = 0
+  const rate = meditationRateOf(player, game.world.def)
+  const aura = REALMS[player.realm]?.aura || '#9cf0b5'
+  game.rings.push({
+    x: player.x, y: player.y, r: 18, maxR: 132,
+    life: 0.9, max: 0.9, color: aura, width: 5,
+  })
+  burstParticles(game, player.x, player.y, 30, aura, {
+    speed: 80, life: 1.1, lift: 36, size: 4, gravity: -24,
+  })
+  playSfx('shrine')
+  ui?.toast(`Meditation begun — +${formatNumber(Math.round(rate))} Qi/s. Press E or Cancel to stop.`, 'jade')
+  saveGame(player)
+  return { ok: true }
+}
+
+function stopMeditation() {
+  const player = game.player
+  if (!player.meditating) return { ok: false, message: 'You are not meditating.' }
+  player.meditating = false
+  game.meditationTick = 0
+  game.meditationShown = 0
+  const aura = REALMS[player.realm]?.aura || '#9cf0b5'
+  burstParticles(game, player.x, player.y, 14, aura, {
+    speed: 55, life: 0.7, lift: 14, size: 3, gravity: 30,
+  })
+  saveGame(player)
+  return { ok: true }
+}
+
+function doCancelMeditation() {
+  const result = stopMeditation()
+  if (result.ok) ui?.toast('Meditation ended.', 'gold')
+  return result
+}
+
 function doRespawn() {
   const player = game.player
   const loss = Math.floor(player.silver * 0.1)
+  player.meditating = false
   player.silver = Math.max(0, player.silver - loss)
   player.hp = maxHpOf(player)
   player.qi = Math.floor(player.qi * 0.5)
@@ -291,6 +342,10 @@ function doRespawn() {
 function doInteract() {
   const near = game.near
   if (!near) return
+  if (near.kind === 'meditation') {
+    startMeditation()
+    return
+  }
   if (near.kind === 'shrine') {
     playSfx('shrine')
     ui?.openTravel()
@@ -330,7 +385,7 @@ function doInteract() {
 
 function doDash() {
   const player = game.player
-  if (!game.started || game.paused || game.dead || player.dashCd > 0) return
+  if (!game.started || game.paused || game.dead || player.meditating || player.dashCd > 0) return
   let dx = 0
   let dy = 0
   const ix = moveVector()
@@ -405,6 +460,7 @@ function moveVector() {
 
 function attack() {
   if (!game.started || game.paused || game.dead) return
+  if (game.player.meditating) return
   basicAttack(game)
 }
 
@@ -430,8 +486,10 @@ window.addEventListener('keydown', e => {
 
   if (key === 'j') attack()
   else if (key === 'k' || key === ' ') doDash()
-  else if (key === 'e') doInteract()
-  else if (key === 'f') {
+  else if (key === 'e') {
+    if (game.player.meditating) doCancelMeditation()
+    else doInteract()
+  } else if (key === 'f') {
     const result = doToggleFlight()
     if (!result.ok) ui?.toast(result.message, 'danger')
     else ui?.toast(result.message, 'jade')
@@ -471,13 +529,39 @@ function update(dt) {
   if (player.buffs?.surge > 0) player.buffs.surge = Math.max(0, player.buffs.surge - dt)
   if (player.buffs?.jade > 0) player.buffs.jade = Math.max(0, player.buffs.jade - dt)
 
-  // movement
-  const dir = moveVector()
-  const moving = Math.hypot(dir.x, dir.y) > 0.12
+  // Meditation draws ambient qi continuously until you rise.
+  if (player.meditating) {
+    const rate = meditationRateOf(player, game.world.def)
+    const gained = addQi(player, rate * dt)
+    game.meditationTick = (game.meditationTick || 0) + dt
+    game.meditationShown = (game.meditationShown || 0) + gained
+    if (game.meditationTick >= 1) {
+      if (game.meditationShown >= 0.5) {
+        addNumber(game, player.x + (Math.random() - 0.5) * 26, player.y - 46,
+          `+${formatNumber(Math.round(game.meditationShown))} Qi`, '#9cf7e6', 0.85)
+      }
+      game.meditationTick = 0
+      game.meditationShown = 0
+    }
+    if (Math.random() < dt * 9) {
+      const aura = REALMS[player.realm]?.aura || '#9cf0b5'
+      burstParticles(game, player.x + (Math.random() - 0.5) * 46, player.y + (Math.random() - 0.5) * 30,
+        1, aura, { speed: 24, life: 1.1, lift: 30, size: 2.4, gravity: -20 })
+    }
+  }
+
+  // movement — sealed while meditating
+  const meditating = !!player.meditating
+  const dir = meditating ? { x: 0, y: 0 } : moveVector()
+  const moving = !meditating && Math.hypot(dir.x, dir.y) > 0.12
   if (moving) player.facing = Math.atan2(dir.y, dir.x)
 
   const speed = speedOf(player)
-  if (player.dashTime > 0) {
+  if (meditating) {
+    player.vx = 0
+    player.vy = 0
+    player.dashTime = 0
+  } else if (player.dashTime > 0) {
     player.dashTime -= dt
     const dashSpeed = speed * 3.3
     player.x += player.dashDirX * dashSpeed * dt
@@ -527,6 +611,10 @@ function update(dt) {
 
   // wayshrine discovery and sanctuary
   game.safe = false
+  const meditationZone = game.world.def.meditation
+  if (meditationZone && Math.hypot(player.x - meditationZone.x, player.y - meditationZone.y) < meditationZone.r + 54) {
+    game.safe = true
+  }
   for (const shrine of game.world.def.shrines) {
     const dist = Math.hypot(player.x - shrine.x, player.y - shrine.y)
     if (dist < 190) game.safe = true
@@ -638,10 +726,12 @@ function boot() {
     acceptBounty: doAcceptBounty,
     claimBounty: doClaimBounty,
     toggleFlight: doToggleFlight,
+    cancelMeditation: doCancelMeditation,
   })
   game.ui = ui
 
   game.onPlayerDown = () => {
+    game.player.meditating = false
     saveGame(game.player)
     ui.showDeath()
   }
