@@ -250,8 +250,23 @@ export function createZone(id) {
 
   if (def.boss) {
     zone.bossSpawn = { x: def.boss.x, y: def.boss.y, type: def.boss.type }
-    // A second, roaming echo of the guardian gives every map two bosses.
-    const echoPos = resolveCircle(zone, def.boss.x - 360, def.boss.y + 240, 46)
+    // A second, roaming echo of the guardian gives every map two bosses, and
+    // it spawns roughly 2000 tiles away from the true guardian.
+    const echoDistance = 2000
+    let echoPos = null
+    for (const angle of [2.4, 2.0, 2.8, 1.7, 3.05, 0.6]) {
+      const rawX = def.boss.x + Math.cos(angle) * echoDistance
+      const rawY = def.boss.y + Math.sin(angle) * echoDistance
+      if (rawX < 110 || rawX > def.w - 110 || rawY < 110 || rawY > def.h - 110) continue
+      const candidate = resolveCircle(zone, rawX, rawY, 46)
+      if (Math.hypot(candidate.x - def.boss.x, candidate.y - def.boss.y) >= 1900) {
+        echoPos = candidate
+        break
+      }
+    }
+    if (!echoPos) {
+      echoPos = resolveCircle(zone, def.boss.x, Math.min(def.h - 110, def.boss.y + echoDistance), 46)
+    }
     zone.bossSpawns = [
       { x: def.boss.x, y: def.boss.y, type: def.boss.type },
       { x: echoPos.x, y: echoPos.y, type: def.boss.type, echo: true },
