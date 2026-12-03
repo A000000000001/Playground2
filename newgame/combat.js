@@ -2,7 +2,7 @@
 
 import { BEASTS, BOSSES, ARTS } from './data.js'
 import {
-  atkOf, maxHpOf, addQi, gainQi, addSilver, addStones, addItem,
+  atkOf, maxHpOf, gainQi, addSilver, addStones, addItem,
   artPowerOf, artCooldownOf, gatherMultOf, damageTakenMult,
 } from './state.js'
 import { resolveCircle } from './world.js'
@@ -217,11 +217,20 @@ export function castArt(game, index) {
   const power = artPowerOf(player)
 
   if (art.kind === 'heal') {
-    const healed = Math.round(maxHpOf(player) * art.heal)
-    player.hp = Math.min(maxHpOf(player), player.hp + healed)
-    addQi(player, art.qi)
+    const maxHp = maxHpOf(player)
+    const healed = Math.round(maxHp * art.heal)
+    player.hp = Math.min(maxHp, player.hp + healed)
     addNumber(game, player.x, player.y - 48, `+${healed}`, '#9cf0b5', 1.15)
-    addNumber(game, player.x + 18, player.y - 68, `+${art.qi} Qi`, '#7fe3d4', 0.9)
+    if (art.shield) {
+      const shield = Math.round(maxHp * art.shield)
+      player.shield = Math.max(player.shield || 0, shield)
+      player.shieldTimer = art.shieldDuration || 5
+      addNumber(game, player.x + 20, player.y - 68, `+${shield} shield`, '#d9ffe7', 1)
+      game.rings.push({
+        x: player.x, y: player.y, r: 16, maxR: 108,
+        life: 0.55, max: 0.55, color: '#d9ffe7', width: 4,
+      })
+    }
     burstParticles(game, player.x, player.y, 30, art.color, { speed: 90, life: 1, lift: 40, size: 5, gravity: -20 })
     game.rings.push({ x: player.x, y: player.y, r: 14, maxR: 92, life: 0.6, max: 0.6, color: art.color, width: 3 })
     return
@@ -271,14 +280,27 @@ export function castArt(game, index) {
 export function hurtPlayer(game, amount) {
   const player = game.player
   if (game.dead || player.invuln > 0) return
-  const dmg = Math.max(1, Math.round(amount * damageTakenMult(player)))
-  player.hp = Math.max(0, player.hp - dmg)
+  let dmg = Math.max(1, Math.round(amount * damageTakenMult(player)))
+  const hadShield = (player.shield || 0) > 0 && (player.shieldTimer || 0) > 0
+  if (hadShield) {
+    const absorbed = Math.min(player.shield, dmg)
+    player.shield = Math.max(0, player.shield - absorbed)
+    dmg = Math.max(0, dmg - absorbed)
+    if (absorbed > 0) {
+      addNumber(game, player.x, player.y - 40, `-${absorbed} shield`, '#9cf0b5', 1)
+      burstParticles(game, player.x, player.y, 10, '#9cf0b5', { speed: 130, life: 0.4, size: 3.5, gravity: 30 })
+    }
+    if (player.shield <= 0) player.shieldTimer = 0
+  }
+  if (dmg > 0) {
+    player.hp = Math.max(0, player.hp - dmg)
+    addNumber(game, player.x, player.y - 40, `-${dmg}`, '#ff9b8a', 1.1)
+  }
   player.invuln = 0.52
-  game.hurtFlash = 0.4
-  game.shake = Math.max(game.shake, 8)
-  playSfx('hurt')
-  addNumber(game, player.x, player.y - 40, `-${dmg}`, '#ff9b8a', 1.1)
-  burstParticles(game, player.x, player.y, 12, '#ff8a7a', { speed: 150, life: 0.45, size: 4, gravity: 60 })
+  game.hurtFlash = hadShield && dmg <= 0 ? 0.16 : 0.4
+  game.shake = Math.max(game.shake, hadShield && dmg <= 0 ? 4 : 8)
+  playSfx(dmg > 0 ? 'hurt' : 'hit')
+  burstParticles(game, player.x, player.y, 12, dmg > 0 ? '#ff8a7a' : '#9cf0b5', { speed: 150, life: 0.45, size: 4, gravity: 60 })
   if (player.hp <= 0) {
     game.dead = true
     game.started = false
@@ -473,6 +495,8 @@ export function updateCombat(game, dt) {
     game.cooldowns[i] = Math.max(0, game.cooldowns[i] - dt)
   }
   player.invuln = Math.max(0, player.invuln - dt)
+  player.shieldTimer = Math.max(0, (player.shieldTimer || 0) - dt)
+  if (player.shieldTimer <= 0) player.shield = 0
   game.hurtFlash = Math.max(0, (game.hurtFlash || 0) - dt)
   game.shake = Math.max(0, game.shake - dt * 46)
 

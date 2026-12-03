@@ -1800,6 +1800,24 @@ function drawPlayer(ctx, game) {
     ctx.restore()
   }
 
+  // qi shield from Spirit Bloom
+  if ((p.shield || 0) > 0 && (p.shieldTimer || 0) > 0) {
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    const pulse = 1 + Math.sin(t * 6) * 0.045
+    ctx.strokeStyle = 'rgba(156, 240, 181, 0.8)'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.ellipse(p.x, p.y, 26 * pulse, 30 * pulse, 0, 0, TAU)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(220, 255, 235, 0.4)'
+    ctx.lineWidth = 1.2
+    ctx.beginPath()
+    ctx.ellipse(p.x, p.y, 20 * pulse, 24 * pulse, 0, 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+  }
+
   ctx.save()
   ctx.translate(p.x, p.y)
   ctx.scale(1.16, 1.16)
