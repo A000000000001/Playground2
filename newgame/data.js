@@ -260,7 +260,7 @@ export const ITEMS = {
   },
   breakthrough_pill: {
     name: 'Breakthrough Pill', kind: 'pill', tier: 1, color: '#ffe27a', buff: 'breakthrough',
-    desc: 'The next breakthrough grants +10% permanent stats.',
+    desc: 'Raises your breakthrough success chance by 25% until the next success; a success also grants +10% permanent stats.',
   },
 }
 
@@ -278,7 +278,7 @@ export const RECIPES = {
   breakthrough: {
     id: 'breakthrough', item: 'breakthrough_pill', name: 'Breakthrough Pill',
     herbs: 6, ores: 3, color: '#ffe27a',
-    desc: 'Your next breakthrough grants +10% permanent stats.',
+    desc: 'Raises your breakthrough success chance by 25% until the next success; a success also grants +10% permanent stats.',
   },
 }
 

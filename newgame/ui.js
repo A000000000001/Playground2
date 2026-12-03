@@ -6,6 +6,7 @@ import {
 } from './data.js'
 import {
   maxHpOf, atkOf, speedOf, qiRequirementOf, qiAbsorbOf, artPowerOf, gatherMultOf,
+  breakthroughChanceOf,
   itemCount, herbCount, oreCount,
   canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
   meditationRateOf, armorUpgradeCost, canUpgradeArmor, upgradeArmor,
@@ -468,21 +469,26 @@ export class UI {
   showBreakthrough(result) {
     const wasHidden = this.btBanner.classList.contains('hidden')
     this.btBanner.innerHTML = ''
-    const kicker = result.kind === 'demigod'
-      ? 'DEMIGOD ADVANCE'
-      : result.kind === 'realm' ? 'MAJOR REALM BREAKTHROUGH' : 'MINOR STAGE BREAKTHROUGH'
+    const failed = result.kind === 'failed'
+    const kicker = failed
+      ? 'BREAKTHROUGH FAILED'
+      : result.kind === 'demigod'
+        ? 'DEMIGOD ADVANCE'
+        : result.kind === 'realm' ? 'MAJOR REALM BREAKTHROUGH' : 'MINOR STAGE BREAKTHROUGH'
     const head = el('div', 'btb-head')
-    head.append(el('span', 'btb-kicker', kicker), el('span', 'btb-glyph', result.kind === 'realm' || result.kind === 'demigod' ? '✦' : '☯'))
+    const glyph = failed ? '✖' : result.kind === 'realm' || result.kind === 'demigod' ? '✦' : '☯'
+    head.append(el('span', 'btb-kicker', kicker), el('span', 'btb-glyph', glyph))
     const title = el('div', 'btb-title', result.label)
     const lines = el('div', 'btb-lines')
     for (const line of result.lines || []) lines.append(el('span', 'btb-line', line))
     const perk = el('div', 'btb-perk', result.perk || '')
     this.btBanner.append(head, title, lines, perk)
+    this.btBanner.classList.toggle('failed', failed)
     this.btBanner.classList.remove('hidden')
     this.btBanner.classList.remove('pulse')
     void this.btBanner.offsetWidth
     this.btBanner.classList.add('pulse')
-    if (wasHidden) playSfx('breakthrough')
+    if (wasHidden) playSfx(failed ? 'hurt' : 'breakthrough')
     clearTimeout(this.breakthroughTimer)
     this.breakthroughTimer = setTimeout(() => this.btBanner.classList.add('hidden'), 6000)
   }
@@ -550,6 +556,7 @@ export class UI {
       ? `Spirit Qi ${formatNumber(player.qi)} · breakthrough ready`
       : `Spirit Qi ${formatNumber(player.qi)} · ${formatNumber(qiNeeded - player.qi)} to breakthrough`
     content.append(el('div', 'bag-qi-label', qiLabel), qiTrack)
+    content.append(el('div', 'small muted', `Breakthrough success chance: ${Math.round(breakthroughChanceOf(player) * 100)}%`))
 
     const stats = el('div', 'bag-stats')
     const stat = (label, value) => {
@@ -571,7 +578,7 @@ export class UI {
     const buffBits = []
     if (player.buffs?.surge > 0) buffBits.push(`Spirit Surge ${Math.ceil(player.buffs.surge)}s`)
     if (player.buffs?.jade > 0) buffBits.push(`Jade Body ${Math.ceil(player.buffs.jade)}s`)
-    if (player.pendingBreakthroughBonus > 0) buffBits.push(`Breakthrough Pill ready (+${Math.round(player.pendingBreakthroughBonus * 100)}%)`)
+    if (player.pendingBreakthroughBonus > 0) buffBits.push(`Breakthrough Pill ready (+${Math.round(player.pendingBreakthroughBonus * 100)}% stats, +${Math.round((player.pendingBreakthroughChance || 0) * 100)}% chance)`)
     if (player.bounty) buffBits.push(`Bounty ${player.bounty.have}/${player.bounty.need} in ${ZONES[player.bounty.zone]?.name || 'the wilds'}`)
     if (buffBits.length) {
       const buffBlock = el('div', 'bag-buffs')
@@ -932,7 +939,8 @@ export class UI {
     const ready = player.qi >= qiNeed - 0.01
     this.breakthrough.classList.toggle('hidden', !ready)
     if (ready) {
-      setText(this.breakthrough.lastChild, nextBreakthroughOf(player).label)
+      const next = nextBreakthroughOf(player)
+      setText(this.breakthrough.lastChild, `${next.stage} · ${Math.round(breakthroughChanceOf(player) * 100)}%`)
     }
 
     // art cooldowns

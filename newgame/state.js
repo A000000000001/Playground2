@@ -34,6 +34,9 @@ const STAGE_GROWTH = 1.10
 const REALM_GROWTH = 1.25
 const SPEED_GROWTH_EXP = 0.1
 const SPEED_GROWTH_CAP = 2.2
+const REALM_CHANCE_PENALTY = 0.10
+const STAGE_CHANCE_PENALTY = 0.025
+const MIN_BREAKTHROUGH_CHANCE = 0.10
 
 function stageBreakthroughs(player) {
   const realm = REALMS[realmIndex(player)]
@@ -50,6 +53,16 @@ function realmBreakthroughs(player) {
 export function breakthroughScaleOf(player) {
   return Math.pow(STAGE_GROWTH, stageBreakthroughs(player))
     * Math.pow(REALM_GROWTH, realmBreakthroughs(player))
+}
+
+// Breakthroughs are never guaranteed for long: each completed stage lowers the
+// next attempt by 2.5%, each completed realm by 10%, floored at 10%. Pills add
+// a temporary bonus that is consumed by the next successful breakthrough.
+export function breakthroughChanceOf(player) {
+  const penalty = stageBreakthroughs(player) * STAGE_CHANCE_PENALTY
+    + realmBreakthroughs(player) * REALM_CHANCE_PENALTY
+  const pill = Math.max(0, Number(player.pendingBreakthroughChance) || 0)
+  return clamp(1 - penalty + pill, MIN_BREAKTHROUGH_CHANCE, 1)
 }
 
 function permanentScale(player) {
@@ -81,6 +94,7 @@ export function createPlayer() {
     ascended: false,
     permanentBonus: 0,
     pendingBreakthroughBonus: 0,
+    pendingBreakthroughChance: 0,
     buffs: { surge: 0, jade: 0 },
     bounty: null,
     quest: null,
@@ -228,7 +242,8 @@ export function useItem(player, id) {
     }
     if (item.buff === 'breakthrough') {
       player.pendingBreakthroughBonus = (player.pendingBreakthroughBonus || 0) + 0.1
-      return { ok: true, message: `${item.name} — next breakthrough grants +10% permanent stats.` }
+      player.pendingBreakthroughChance = Math.min(1, (player.pendingBreakthroughChance || 0) + 0.25)
+      return { ok: true, message: `${item.name} — next breakthrough gains +25% success chance; a success also grants +10% permanent stats.` }
     }
     return { ok: true, message: `Used ${item.name}.` }
   }
@@ -460,6 +475,26 @@ export function breakthrough(player) {
     return { ok: false, message: 'Your qi has not yet reached the breakthrough threshold.' }
   }
 
+  const chance = breakthroughChanceOf(player)
+  if (Math.random() > chance) {
+    const pillHeld = (player.pendingBreakthroughChance || 0) > 0
+    player.qi = Math.max(0, player.qi - qiCost)
+    return {
+      ok: false,
+      failed: true,
+      kind: 'failed',
+      label: 'Breakthrough Failed',
+      chance,
+      lines: [
+        `Success chance ${Math.round(chance * 100)}%`,
+        'Qi spent',
+        pillHeld ? 'Pill bonus retained' : 'No realm advance',
+      ],
+      perk: 'Brew a Breakthrough Pill at a wayshrine to raise your next attempt.',
+      message: `Breakthrough failed — ${Math.round(chance * 100)}% chance. Qi spent.`,
+    }
+  }
+
   const before = snapshot(player)
   let kind
   let label
@@ -493,6 +528,7 @@ export function breakthrough(player) {
     player.permanentBonus = (player.permanentBonus || 0) + pillApplied
     player.pendingBreakthroughBonus = 0
   }
+  player.pendingBreakthroughChance = 0
 
   const after = snapshot(player)
   // Spend only the threshold; surplus Qi is never clipped.
@@ -516,6 +552,7 @@ export function breakthrough(player) {
   return {
     ok: true,
     kind,
+    chance,
     label,
     realm: REALMS[player.realm].name,
     stage: REALMS[player.realm].stageFree ? `+${player.demigodTier}` : ['Early', 'Mid', 'Peak'][player.stage],
@@ -660,6 +697,7 @@ export function saveGame(player) {
     ascended: !!player.ascended,
     permanentBonus: player.permanentBonus,
     pendingBreakthroughBonus: player.pendingBreakthroughBonus,
+    pendingBreakthroughChance: player.pendingBreakthroughChance || 0,
     buffs: player.buffs,
     bounty: player.bounty,
     quest: player.quest || null,
@@ -750,6 +788,7 @@ export function loadGame() {
       ascended: !!data.ascended,
       permanentBonus: Number.isFinite(data.permanentBonus) ? Math.max(0, data.permanentBonus) : 0,
       pendingBreakthroughBonus: Number.isFinite(data.pendingBreakthroughBonus) ? Math.max(0, data.pendingBreakthroughBonus) : 0,
+      pendingBreakthroughChance: Number.isFinite(data.pendingBreakthroughChance) ? clamp(data.pendingBreakthroughChance, 0, 1) : 0,
       buffs: {
         surge: Math.max(0, Number(data.buffs?.surge) || 0),
         jade: Math.max(0, Number(data.buffs?.jade) || 0),
