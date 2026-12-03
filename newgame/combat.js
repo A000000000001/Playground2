@@ -91,9 +91,20 @@ export function spawnEnemies(game) {
     const enemy = makeEnemy(spawn.type, spawn.x, spawn.y, false, game.player, zone.def)
     if (enemy) list.push(enemy)
   }
-  if (zone.bossSpawn && !game.player.bosses[zone.bossSpawn.type]) {
-    const boss = makeEnemy(zone.bossSpawn.type, zone.bossSpawn.x, zone.bossSpawn.y, true, game.player, zone.def)
-    if (boss) list.push(boss)
+  const bossSpawns = zone.bossSpawns?.length
+    ? zone.bossSpawns
+    : (zone.bossSpawn ? [zone.bossSpawn] : [])
+  for (const spawn of bossSpawns) {
+    const bossId = spawn.echo ? `${spawn.type}_echo` : spawn.type
+    if (game.player.bosses[bossId]) continue
+    const boss = makeEnemy(spawn.type, spawn.x, spawn.y, true, game.player, zone.def)
+    if (!boss) continue
+    if (spawn.echo) {
+      boss.id = bossId
+      boss.name = `Echo of ${boss.name}`
+      boss.isEcho = true
+    }
+    list.push(boss)
   }
   return list
 }
@@ -585,8 +596,18 @@ export function updateCombat(game, dt) {
   game.hurtFlash = Math.max(0, (game.hurtFlash || 0) - dt)
   game.shake = Math.max(0, game.shake - dt * 46)
 
-  game.bossEnemy = game.enemies.find(e => e.isBoss && !e.dead) || null
-  game.bossEngaged = !!game.bossEnemy && Math.hypot(game.bossEnemy.x - player.x, game.bossEnemy.y - player.y) < 500
+  let bossEnemy = null
+  let bossDist = Infinity
+  for (const enemy of game.enemies) {
+    if (!enemy.isBoss || enemy.dead) continue
+    const d = Math.hypot(enemy.x - player.x, enemy.y - player.y)
+    if (d < bossDist) {
+      bossDist = d
+      bossEnemy = enemy
+    }
+  }
+  game.bossEnemy = bossEnemy
+  game.bossEngaged = !!bossEnemy && bossDist < 500
 
   if (game.deathTimer > 0) game.deathTimer -= dt
 }

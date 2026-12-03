@@ -138,6 +138,7 @@ export function createZone(id) {
     npcs: [],
     enemySpawns: [],
     bossSpawn: null,
+    bossSpawns: [],
     time: 0,
   }
 
@@ -229,6 +230,8 @@ export function createZone(id) {
   ]
   if (def.meditation) arrivals.push({ x: def.meditation.x, y: def.meditation.y, r: 210 })
   if (def.npc) arrivals.push({ x: def.npc.x, y: def.npc.y, r: 210 })
+  // Every map is guaranteed at least three elites.
+  const eliteType = def.enemies.find(type => BEASTS[type]?.elite)
   for (let i = 0; i < def.enemyCount; i++) {
     let placed = false
     for (let t = 0; t < 400 && !placed; t++) {
@@ -238,13 +241,21 @@ export function createZone(id) {
       if (overlapsObstacle(zone.obstacles, x, y, 26, 28)) continue
       if (zone.nodes.some(n => dist2(n.x, n.y, x, y) < 90 * 90)) continue
       if (def.boss && dist2(def.boss.x, def.boss.y, x, y) < 300 * 300) continue
-      zone.enemySpawns.push({ x, y, type: pick(rand, def.enemies) })
+      const rolled = pick(rand, def.enemies)
+      const type = i < 3 && eliteType ? eliteType : rolled
+      zone.enemySpawns.push({ x, y, type })
       placed = true
     }
   }
 
   if (def.boss) {
     zone.bossSpawn = { x: def.boss.x, y: def.boss.y, type: def.boss.type }
+    // A second, roaming echo of the guardian gives every map two bosses.
+    const echoPos = resolveCircle(zone, def.boss.x - 360, def.boss.y + 240, 46)
+    zone.bossSpawns = [
+      { x: def.boss.x, y: def.boss.y, type: def.boss.type },
+      { x: echoPos.x, y: echoPos.y, type: def.boss.type, echo: true },
+    ]
   }
 
   // Keep every spawn type valid even if content changes later.

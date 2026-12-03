@@ -792,6 +792,11 @@ function boot() {
   }
   game.onBossDefeated = enemy => {
     recordQuestKillState(game.player, enemy.zoneId, enemy.id)
+    if (enemy.isEcho) {
+      ui.toast(`${enemy.name} fades.`, 'gold')
+      saveGame(game.player)
+      return
+    }
     ui.toast(`${enemy.name} falls.`, 'gold')
     ui.toast(`+${formatNumber(enemy.qi)} Qi · the eastern road opens.`, 'jade')
     saveGame(game.player)
