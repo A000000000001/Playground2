@@ -419,6 +419,19 @@ function resolveTelegraph(game, enemy) {
 
 export function updateCombat(game, dt) {
   const player = game.player
+  if (player?.meditating) {
+    // Meditation seals combat as well as movement and actions.
+    for (const p of game.particles) p.life -= dt
+    game.particles = game.particles.filter(p => p.life > 0)
+    for (const n of game.numbers) n.life -= dt
+    game.numbers = game.numbers.filter(p => p.life > 0)
+    for (const s of game.slashes) s.life -= dt
+    game.slashes = game.slashes.filter(p => p.life > 0)
+    for (const r of game.rings) r.life -= dt
+    game.rings = game.rings.filter(p => p.life > 0)
+    game.basicCd = Math.max(0, game.basicCd - dt)
+    return
+  }
   updateEnemies(game, dt)
   keepPlayerClear(game)
   updateProjectiles(game, dt)

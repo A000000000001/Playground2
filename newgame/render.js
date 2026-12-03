@@ -2114,6 +2114,19 @@ export function drawMinimap(game, canvas) {
   }
 
   for (const l of world.def.landmarks) dot(l.x, l.y, 2.6, 'rgba(240,230,200,0.8)')
+  if (world.def.meditation) {
+    const spot = world.def.meditation
+    const x = ox + spot.x * scale
+    const y = oy + spot.y * scale
+    ctx.save()
+    ctx.strokeStyle = 'rgba(255, 224, 142, 0.9)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(x, y, Math.max(4, spot.r * scale), 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+    dot(spot.x, spot.y, 3.2, '#ffe08e')
+  }
   for (const p of world.def.portals) dot(p.x, p.y, 3, 'rgba(120,230,255,0.95)')
   for (const s of world.def.shrines) dot(s.x, s.y, 2.6, game.player.discovered[game.zoneId] ? '#ffd36e' : 'rgba(160,150,120,0.5)')
   for (const n of world.nodes) {

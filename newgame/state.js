@@ -129,10 +129,12 @@ export function meditationRateOf(player, zone) {
   return Math.max(1, qiMaxOf(player) * 0.02 * zoneBonus * surge)
 }
 
-export function addQi(player, amount) {
+export function addQi(player, amount, uncapped = false) {
   const max = qiMaxOf(player)
   const before = player.qi
-  player.qi = Math.min(max, player.qi + amount)
+  player.qi = uncapped
+    ? Math.max(0, player.qi + amount)
+    : Math.min(max, player.qi + amount)
   return player.qi - before
 }
 
@@ -618,7 +620,9 @@ export function loadGame() {
       }
     }
 
-    player.qi = Math.min(qiMaxOf(player), player.qi)
+    // Meditation Qi is intentionally uncapped, so preserve every saved point.
+    // Normal Qi gains remain capped by addQi/gainQi; only meditation continues above the cap.
+    player.qi = Math.max(0, player.qi)
     player.hp = Number.isFinite(data.hp) && data.hp > 0 ? Math.min(maxHpOf(player), data.hp) : maxHpOf(player)
     player.x = Math.max(60, Math.min(def.w - 60, player.x))
     player.y = Math.max(60, Math.min(def.h - 60, player.y))
