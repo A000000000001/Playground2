@@ -165,7 +165,6 @@ function checkVictory() {
 
 function doBreakthrough() {
   if (!game.started || game.dead) return { ok: false, message: 'Not now.' }
-  if (game.player.meditating) return { ok: false, message: 'Rise from meditation first.' }
   const player = game.player
   const result = breakthrough(player)
   if (result.ok) {
@@ -479,7 +478,7 @@ window.addEventListener('keydown', e => {
     return
   }
   if (key === 'm') {
-    ui?.openTravel()
+    ui?.toggleMinimap()
     return
   }
   if (game.paused || !game.started || game.dead) return
@@ -532,7 +531,7 @@ function update(dt) {
   // Meditation draws ambient qi continuously until you rise.
   if (player.meditating) {
     const rate = meditationRateOf(player, game.world.def)
-    const gained = addQi(player, rate * dt)
+    const gained = addQi(player, rate * dt, true)
     game.meditationTick = (game.meditationTick || 0) + dt
     game.meditationShown = (game.meditationShown || 0) + gained
     if (game.meditationTick >= 1) {

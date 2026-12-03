@@ -122,13 +122,21 @@ export class UI {
   }
 
   buildMinimap() {
-    const box = el('div', 'minimap-box')
+    this.minimapBox = el('div', 'minimap-box')
     this.minimap = el('canvas', 'minimap')
     this.minimap.width = 132
     this.minimap.height = 132
     this.zoneName = el('div', 'minimap-name', 'Misty Bamboo Valley')
-    box.append(this.minimap, this.zoneName)
-    this.root.append(box)
+    this.minimapHint = el('div', 'minimap-hint', '☯ Meditation spot · M to expand')
+    this.minimapBox.append(this.minimap, this.zoneName, this.minimapHint)
+    this.root.append(this.minimapBox)
+  }
+
+  toggleMinimap() {
+    if (this.startOpen || this.deathOpen) return
+    if (this.sheetOpen) this.closeSheet()
+    const expanded = this.minimapBox.classList.toggle('expanded')
+    setText(this.minimapHint, `☯ Meditation spot · M to ${expanded ? 'close' : 'expand'}`)
   }
 
   buildBossBar() {
@@ -179,7 +187,7 @@ export class UI {
     const bag = el('button', 'round-btn', '☰')
     bag.title = 'Bag & status (B)'
     const travel = el('button', 'round-btn', '✧')
-    travel.title = 'Wayshrines & alchemy (M)'
+    travel.title = 'Wayshrines & alchemy'
     this.muteBtn = el('button', 'round-btn mute-btn', '♪')
     this.muteBtn.title = 'Toggle sound'
     tap(bag, () => this.openBag())
@@ -242,7 +250,7 @@ export class UI {
 
   buildHints() {
     const hint = el('div', 'desktop-hints',
-      'WASD move · J combo · K dash · 1–4 arts · E gather / meditate · F flight · B bag · M shrines')
+      'WASD move · J combo · K dash · 1–4 arts · E gather / meditate · F flight · B bag · M minimap')
     this.root.append(hint)
   }
 
@@ -366,7 +374,7 @@ export class UI {
       el('span', '', 'E — gather / meditate'),
       el('span', '', 'F — sword flight'),
       el('span', '', 'B — bag'),
-      el('span', '', 'M — wayshrines'),
+      el('span', '', 'M — minimap · ✧ — wayshrines'),
     )
 
     const card = el('div', 'start-card')
@@ -822,7 +830,7 @@ export class UI {
     setText(this.stoneText, formatNumber(player.stones))
     setText(this.killText, formatNumber(player.kills))
 
-    const ready = !meditating && player.qi >= qiMax - 0.01
+    const ready = player.qi >= qiMax - 0.01
     this.breakthrough.classList.toggle('hidden', !ready)
     if (ready) {
       setText(this.breakthrough.lastChild, nextBreakthroughOf(player).label)
@@ -870,9 +878,7 @@ export class UI {
     const near = game.near
     if (meditating) {
       const rate = meditationRateOf(player, ZONES[game.zoneId])
-      setText(this.meditationRate, player.qi >= qiMax - 0.01
-        ? 'Meditating · qi is full'
-        : `Meditating · +${formatNumber(rate)} Qi/s`)
+      setText(this.meditationRate, `Meditating · +${formatNumber(rate)} Qi/s`)
       this.prompt.classList.add('hidden')
       this.interactBtn.classList.add('hidden')
     } else if (near) {

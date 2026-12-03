@@ -33,7 +33,7 @@ Open `index.html` through any static server, or run the project's preview. The g
 - **Gather / rest** — `E`
 - **Sword flight** — `F` (unlocks at Master)
 - **Bag & status** — `B`
-- **Wayshrines, alchemy & bounties** — `M`
+- **Minimap** — `M` (expand / collapse; Wayshrines & Alchemy is the ✧ button)
 - **Breakthrough** — `R` or the breakthrough button when qi is full
 - **Mute** — the ♪ button in the top right
 

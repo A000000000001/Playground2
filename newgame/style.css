@@ -280,6 +280,28 @@ button {
   text-overflow: ellipsis;
 }
 
+.minimap-hint {
+  display: none;
+  padding: 4px 2px 2px;
+  color: #ffe08e;
+  font-size: 10px;
+  text-align: center;
+}
+
+.minimap-box.expanded {
+  width: min(272px, calc(100vw - 28px));
+  z-index: 8;
+  background: rgba(7, 16, 17, 0.96);
+}
+
+.minimap-box.expanded .minimap {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.minimap-box.expanded .minimap-hint { display: block; }
+
 /* ── boss bar ────────────────────────────────────────────────────────────── */
 
 .boss-bar {
@@ -1659,6 +1681,8 @@ body.has-touch .desktop-hints { display: none; }
   .minimap-box { top: 10px; right: 10px; width: 102px; padding: 3px; }
   .minimap { width: 96px; height: 96px; }
   .minimap-name { font-size: 8px; padding: 3px 1px 1px; }
+  .minimap-box.expanded { width: min(252px, calc(100vw - 24px)); }
+  .minimap-box.expanded .minimap-hint { font-size: 9px; }
 
   .top-buttons { top: 120px; right: 12px; gap: 6px; }
   .round-btn { width: 34px; height: 34px; font-size: 14px; }
