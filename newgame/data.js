@@ -7,107 +7,108 @@ export const MUTE_KEY = 'nine-heavens-wild-qi-muted'
 export const STAGES = ['Early', 'Mid', 'Peak']
 
 // ── 14 realms ────────────────────────────────────────────────────────────────
-// atk/hp/qi/art/gather are cumulative multipliers at the Early stage of the
-// realm. Every minor stage then adds its own ×1.1 to ATK and Max HP.
+// Realm flavour, speed, cooldowns, and auras live here. Combat stats come from
+// the breakthrough growth curve in state.js: every minor breakthrough adds
+// +10%, every major realm breakthrough adds +25%, and growth never resets.
 
 export const REALMS = [
   {
-    name: 'Initiate', short: 'Initiate', glyph: '☯', qiMax: 120, speed: 236,
+    name: 'Initiate', short: 'Initiate', glyph: '☯', speed: 236,
     atk: 1, hp: 1, qi: 1, art: 1, cd: 1, gather: 1,
     aura: '#7fe3d4', auraPower: 0.34,
     note: 'The first breath of the heavens.',
     perk: 'The journey begins. Draw qi, temper the body, and walk the mortal road.',
   },
   {
-    name: 'Adept', short: 'Adept', glyph: '❖', qiMax: 280, speed: 240,
+    name: 'Adept', short: 'Adept', glyph: '❖', speed: 240,
     atk: 1.35, hp: 1.35, qi: 1.25, art: 1.05, cd: 1, gather: 1,
     aura: '#8fd4ff', auraPower: 0.42,
     note: 'The body becomes a vessel of spirit qi.',
     perk: 'Spirit Qi Absorption +25% from springs, herbs, and kills.',
   },
   {
-    name: 'Master', short: 'Master', glyph: '✦', qiMax: 520, speed: 246,
+    name: 'Master', short: 'Master', glyph: '✦', speed: 246,
     atk: 1.8, hp: 1.85, qi: 1.5, art: 1.1, cd: 1, gather: 1,
     aura: '#ffe27a', auraPower: 0.5,
     note: 'A golden core turns within the dantian.',
     perk: 'Spirit Sword Flight — toggle +45% movement speed with a glowing sword trail.',
   },
   {
-    name: 'Grandmaster', short: 'Grandmaster', glyph: '✧', qiMax: 900, speed: 252,
+    name: 'Grandmaster', short: 'Grandmaster', glyph: '✧', speed: 252,
     atk: 2.4, hp: 2.5, qi: 1.8, art: 1.375, cd: 0.85, gather: 1,
     aura: '#ffb37a', auraPower: 0.58,
     note: 'A soul-embryo walks beside the flesh.',
     perk: 'Cultivation Art damage +25% and Art cooldowns 15% faster.',
   },
   {
-    name: 'Ascendant', short: 'Ascendant', glyph: '☀', qiMax: 1500, speed: 258,
+    name: 'Ascendant', short: 'Ascendant', glyph: '☀', speed: 258,
     atk: 3.2, hp: 3.35, qi: 2.15, art: 1.55, cd: 0.83, gather: 1.1,
     aura: '#c69bff', auraPower: 0.64,
     note: 'The mortal shell can barely hold the light.',
     perk: 'Ascendant Vitality — all cultivation multipliers escalate.',
   },
   {
-    name: 'Harmonized', short: 'Harmonized', glyph: '✿', qiMax: 2200, speed: 264,
+    name: 'Harmonized', short: 'Harmonized', glyph: '✿', speed: 264,
     atk: 4.3, hp: 4.5, qi: 2.6, art: 1.85, cd: 0.81, gather: 1.2,
     aura: '#9cf0b5', auraPower: 0.7,
     note: 'Breath, blade, and heaven move as one.',
     perk: 'Harmonic Flow — stronger qi absorption, arts, and gathering.',
   },
   {
-    name: 'Verdant', short: 'Verdant', glyph: '❀', qiMax: 3200, speed: 270,
+    name: 'Verdant', short: 'Verdant', glyph: '❀', speed: 270,
     atk: 5.8, hp: 6.1, qi: 3.15, art: 2.2, cd: 0.79, gather: 1.4,
     aura: '#7dffb0', auraPower: 0.76,
     note: 'Life qi blooms beneath every step.',
     perk: 'Verdant Bounty — herb and ore gathering yields rise substantially.',
   },
   {
-    name: 'Mythic', short: 'Mythic', glyph: '⚔', qiMax: 4500, speed: 276,
+    name: 'Mythic', short: 'Mythic', glyph: '⚔', speed: 276,
     atk: 7.8, hp: 8.2, qi: 3.8, art: 2.6, cd: 0.77, gather: 1.6,
     aura: '#d4a8ff', auraPower: 0.82,
     note: 'Your legend is older than the sects.',
     perk: 'Mythic Edge — every strike carries the weight of story.',
   },
   {
-    name: 'Sovereign', short: 'Sovereign', glyph: '✹', qiMax: 6200, speed: 282,
+    name: 'Sovereign', short: 'Sovereign', glyph: '✹', speed: 282,
     atk: 10.5, hp: 11, qi: 4.6, art: 3.1, cd: 0.75, gather: 1.8,
     aura: '#ff8a5c', auraPower: 0.88,
     note: 'The world bends its knee to your dao.',
     perk: 'Sovereign Domain — enemies falter before your presence.',
   },
   {
-    name: 'Celestial', short: 'Celestial', glyph: '✦', qiMax: 8500, speed: 288,
+    name: 'Celestial', short: 'Celestial', glyph: '✦', speed: 288,
     atk: 14, hp: 14.8, qi: 5.6, art: 3.7, cd: 0.73, gather: 2,
     aura: '#9ad8ff', auraPower: 0.94,
     note: 'Starlight threads the meridians.',
     perk: 'Celestial Radiance — qi and power flow without ceasing.',
   },
   {
-    name: 'Empyrean', short: 'Empyrean', glyph: '☇', qiMax: 11500, speed: 294,
+    name: 'Empyrean', short: 'Empyrean', glyph: '☇', speed: 294,
     atk: 19, hp: 20, qi: 6.8, art: 4.4, cd: 0.71, gather: 2.2,
     aura: '#c9b3ff', auraPower: 1,
     note: 'Thunder answers before the command is spoken.',
     perk: 'Empyrean Thunder — immense art power and faster cooldowns.',
   },
   {
-    name: 'Immortal', short: 'Immortal', glyph: '☾', qiMax: 15500, speed: 300,
+    name: 'Immortal', short: 'Immortal', glyph: '☾', speed: 300,
     atk: 25, hp: 27, qi: 8.2, art: 5.2, cd: 0.69, gather: 2.4,
     aura: '#ffd0a1', auraPower: 1.06,
     note: 'Death is a door you no longer need.',
     perk: 'Immortal Shell — your body is a law unto itself.',
   },
   {
-    name: 'Transcendent', short: 'Transcendent', glyph: '☁', qiMax: 21000, speed: 306,
+    name: 'Transcendent', short: 'Transcendent', glyph: '☁', speed: 306,
     atk: 34, hp: 36, qi: 10, art: 6.2, cd: 0.67, gather: 2.6,
     aura: '#b9f0ff', auraPower: 1.12,
     note: 'The mortal world grows thin and distant.',
     perk: 'Transcendent Step — the heavens can no longer measure you.',
   },
   {
-    name: 'Demigod', short: 'Demigod', glyph: '♛', qiMax: 28000, speed: 312,
+    name: 'Demigod', short: 'Demigod', glyph: '♛', speed: 312,
     atk: 44.2, hp: 46.8, qi: 13, art: 8.1, cd: 0.62, gather: 5.2,
     aura: '#ffe9ad', auraPower: 1.2, stageFree: true,
     note: 'Half mortal, half heaven, and wholly sovereign.',
-    perk: 'Sovereign Qi Mastery — all stats +30%, gathering and forging ×2, and +26% scaling per Demigod advance.',
+    perk: 'Sovereign Qi Mastery — all stats +25% per Demigod advance, gathering and forging ×2, and Qi without limit.',
   },
 ]
 
@@ -315,12 +316,13 @@ export const ARMORS = [
   { name: 'Primordial Shell', bonus: 1800, cost: { primordial_ore: 3, primordial_lotus: 2 }, desc: 'The first shell, older than the sky.' },
 ]
 
-// Jade equipment. Each tier adds Max Spirit Qi to the cultivator.
+// Jade equipment. Each tier deepens Qi absorption (and meditation) since Qi
+// itself has no maximum and can never overflow.
 export const JADES = [
-  { name: 'Mote Jade', bonus: 30, desc: 'A mote of mountain jade that holds one breath of qi.' },
-  { name: 'Lotus Jade', bonus: 90, cost: { spirit_crystal: 2, jade_lotus: 1 }, desc: 'A lotus sealed within jade.' },
-  { name: 'Dragon Jade', bonus: 200, cost: { cloud_crystal: 2, cloud_lotus: 1 }, desc: 'Dragon breath, cold and clear.' },
-  { name: 'Heaven Jade', bonus: 420, cost: { primordial_ore: 2, primordial_lotus: 1 }, desc: 'The heavens pressed their weight into stone.' },
+  { name: 'Mote Jade', absorb: 0.05, desc: 'A mote of mountain jade that holds one breath of qi.' },
+  { name: 'Lotus Jade', absorb: 0.12, cost: { spirit_crystal: 2, jade_lotus: 1 }, desc: 'A lotus sealed within jade.' },
+  { name: 'Dragon Jade', absorb: 0.22, cost: { cloud_crystal: 2, cloud_lotus: 1 }, desc: 'Dragon breath, cold and clear.' },
+  { name: 'Heaven Jade', absorb: 0.35, cost: { primordial_ore: 2, primordial_lotus: 1 }, desc: 'The heavens pressed their weight into stone.' },
 ]
 
 // ── 14 regions ───────────────────────────────────────────────────────────────

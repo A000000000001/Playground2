@@ -5,7 +5,8 @@ import {
   realmOf, stageOf, realmLabelOf, nextBreakthroughOf, formatNumber,
 } from './data.js'
 import {
-  maxHpOf, atkOf, speedOf, qiMaxOf, qiAbsorbOf, itemCount, herbCount, oreCount,
+  maxHpOf, atkOf, speedOf, qiRequirementOf, qiAbsorbOf, artPowerOf, gatherMultOf,
+  itemCount, herbCount, oreCount,
   canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
   meditationRateOf, armorUpgradeCost, canUpgradeArmor, upgradeArmor,
   canUpgradeJade, jadeUpgradeCost, upgradeJade,
@@ -540,12 +541,15 @@ export class UI {
     )
     content.append(realmBlock)
 
-    const qiMax = qiMaxOf(player)
+    const qiNeeded = qiRequirementOf(player)
     const qiTrack = el('div', 'bag-qi-track')
     const qiFill = el('div', 'bag-qi-fill')
-    qiFill.style.width = `${Math.min(100, player.qi / qiMax * 100)}%`
+    qiFill.style.width = `${Math.min(100, player.qi / qiNeeded * 100)}%`
     qiTrack.append(qiFill)
-    content.append(el('div', 'bag-qi-label', `Spirit Qi ${formatNumber(player.qi)} / ${formatNumber(qiMax)}`), qiTrack)
+    const qiLabel = player.qi >= qiNeeded
+      ? `Spirit Qi ${formatNumber(player.qi)} · breakthrough ready`
+      : `Spirit Qi ${formatNumber(player.qi)} · ${formatNumber(qiNeeded - player.qi)} to breakthrough`
+    content.append(el('div', 'bag-qi-label', qiLabel), qiTrack)
 
     const stats = el('div', 'bag-stats')
     const stat = (label, value) => {
@@ -558,8 +562,8 @@ export class UI {
       stat('Max HP', formatNumber(maxHpOf(player))),
       stat('Move speed', formatNumber(speedOf(player))),
       stat('Qi absorption', `${qiAbsorbOf(player).toFixed(2)}×`),
-      stat('Art power', `${(REALMS[player.realm]?.art || 1).toFixed(2)}×`),
-      stat('Gathering', `${(REALMS[player.realm]?.gather || 1).toFixed(2)}×`),
+      stat('Art power', `${artPowerOf(player).toFixed(2)}×`),
+      stat('Gathering', `${gatherMultOf(player).toFixed(2)}×`),
     )
     content.append(stats)
 
@@ -691,7 +695,7 @@ export class UI {
     const jadeInfo = el('div', 'sword-info')
     jadeInfo.append(
       el('strong', '', jade.name),
-      el('span', 'small', `${jade.desc}  (+${formatNumber(jade.bonus)} Max Qi)`),
+      el('span', 'small', `${jade.desc}  (+${Math.round((jade.absorb || 0) * 100)}% Qi absorption)`),
     )
     jadeRow.append(el('div', 'sword-glyph', '❀'), jadeInfo)
     if (nextJade) {
@@ -886,20 +890,20 @@ export class UI {
     const player = game.player
     const realm = realmOf(player)
     const maxHp = maxHpOf(player)
-    const qiMax = qiMaxOf(player)
+    const qiNeed = qiRequirementOf(player)
     const meditating = !!player.meditating
 
     setText(this.portrait, realm.glyph)
     setText(this.realmChip, realmLabelOf(player))
     this.hpFill.style.width = `${Math.max(0, Math.min(100, player.hp / maxHp * 100))}%`
-    this.qiFill.style.width = `${Math.max(0, Math.min(100, player.qi / qiMax * 100))}%`
+    this.qiFill.style.width = `${Math.max(0, Math.min(100, player.qi / qiNeed * 100))}%`
     setText(this.hpText, `${formatNumber(Math.ceil(Math.max(0, player.hp)))} / ${formatNumber(maxHp)}`)
-    setText(this.qiText, `${formatNumber(Math.floor(player.qi))} / ${formatNumber(qiMax)}`)
+    setText(this.qiText, `${formatNumber(Math.floor(player.qi))} Qi`)
     setText(this.silverText, formatNumber(player.silver))
     setText(this.stoneText, formatNumber(player.stones))
     setText(this.killText, formatNumber(player.kills))
 
-    const ready = player.qi >= qiMax - 0.01
+    const ready = player.qi >= qiNeed - 0.01
     this.breakthrough.classList.toggle('hidden', !ready)
     if (ready) {
       setText(this.breakthrough.lastChild, nextBreakthroughOf(player).label)
