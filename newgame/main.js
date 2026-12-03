@@ -169,6 +169,19 @@ function doBreakthrough() {
   if (!game.started || game.dead) return { ok: false, message: 'Not now.' }
   const player = game.player
   const result = breakthrough(player)
+  if (result.failed) {
+    burstParticles(game, player.x, player.y, 34, '#ff8a5c', {
+      speed: 150, life: 0.85, size: 4, lift: 24, gravity: 40,
+    })
+    game.rings.push({
+      x: player.x, y: player.y, r: 12, maxR: 150,
+      life: 0.7, max: 0.7, color: '#ff8a5c', width: 4,
+    })
+    game.shake = Math.max(game.shake, 9)
+    ui?.showBreakthrough(result)
+    saveGame(player)
+    return result
+  }
   if (result.ok) {
     const realm = REALMS[player.realm] || REALMS[0]
     burstParticles(game, player.x, player.y, result.kind === 'realm' ? 90 : 56, realm.aura, {
@@ -755,7 +768,7 @@ function boot() {
     interact: doInteract,
     breakthrough: () => {
       const result = doBreakthrough()
-      if (result && !result.ok) ui.toast(result.message, 'danger')
+      if (result && !result.ok && !result.failed) ui.toast(result.message, 'danger')
     },
     useItem: doUseItem,
     upgradeSword: doUpgradeSword,

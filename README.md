@@ -43,7 +43,7 @@ Fourteen regions run east from the **Misty Bamboo Valley** to the **Primordial N
 
 Spirit qi rises from meditation circles rather than the ground. Each region's Elder offers a guardian quest: accept it, fell the region Guardian, then return to the Elder for silver, ore, and spirit crystals.
 
-Wayshrines heal, reveal the map, unlock fast travel, brew alchemy, and offer repeatable bounties. Forge and temper your blade for Attack, armor for Max HP, and jade for Qi absorption at the bag. Every minor breakthrough grants +10% to all combat stats, every major realm breakthrough grants +25%, and Qi itself is uncapped. Collect all fourteen guardian kills to trigger **Immortal Ascension** — then keep wandering as a Demigod and push `Demigod +1`, `+2`, and beyond forever.
+Wayshrines heal, reveal the map, unlock fast travel, brew alchemy, and offer repeatable bounties. Forge and temper your blade for Attack, armor for Max HP, and jade for Qi absorption at the bag. Every minor breakthrough grants +10% to all combat stats, every major realm breakthrough grants +25%, and Qi itself is uncapped. Breakthroughs become harder as you climb — each completed stage lowers success chance by 2.5%, each realm by 10%, down to a 10% floor — and Breakthrough Pills raise your odds. Collect all fourteen guardian kills to trigger **Immortal Ascension** — then keep wandering as a Demigod and push `Demigod +1`, `+2`, and beyond forever.
 
 ### Project layout
 
