@@ -199,9 +199,9 @@ export const ARTS = [
   },
   {
     id: 'spirit_bloom', name: 'Spirit Bloom', short: 'Bloom', key: '4', cd: 13,
-    dmg: 0, kind: 'heal', heal: 0.3, shield: 0.35, shieldDuration: 5,
+    dmg: 0, kind: 'heal', heal: 0.3, shield: 0.10, shieldDuration: 5,
     color: '#9cf0b5', glyph: '✿',
-    desc: 'Draw in ambient qi to mend wounds and weave a qi shield for 5 seconds.',
+    desc: 'Draw in ambient qi to mend wounds and weave a shield worth 10% of Max HP for 5 seconds.',
   },
 ]
 
