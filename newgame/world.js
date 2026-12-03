@@ -135,6 +135,7 @@ export function createZone(id) {
     obstacles: [],
     decals: [],
     nodes: [],
+    npcs: [],
     enemySpawns: [],
     bossSpawn: null,
     time: 0,
@@ -147,7 +148,9 @@ export function createZone(id) {
     ...def.landmarks.map(l => ({ x: l.x, y: l.y, r: l.r * 0.82 })),
   ]
   if (def.meditation) reserved.push({ x: def.meditation.x, y: def.meditation.y, r: def.meditation.r + 56 })
+  if (def.npc) reserved.push({ x: def.npc.x, y: def.npc.y, r: 60 })
   if (def.boss) reserved.push({ x: def.boss.x, y: def.boss.y, r: 165 })
+  if (def.npc) zone.npcs.push({ ...def.npc, kind: 'npc', zone: def.id })
 
   // Obstacles ────────────────────────────────────────────────────────────────
   const table = OBSTACLE_TABLE[def.kind] || OBSTACLE_TABLE.bamboo
@@ -186,12 +189,6 @@ export function createZone(id) {
   const herbItem = ITEMS[def.herb] || ITEMS.spirit_herb
   const oreItem = ITEMS[def.ore] || ITEMS.iron_ore
   const nodeSpecs = []
-  for (let i = 0; i < def.nodes.qi; i++) {
-    nodeSpecs.push({
-      type: 'qi', item: null, amount: def.qiPower, r: 27,
-      label: 'Gather Spirit Qi', name: 'Spirit Qi Spring', color: def.glow,
-    })
-  }
   for (let i = 0; i < def.nodes.herb; i++) {
     nodeSpecs.push({
       type: 'herb', item: def.herb, amount: 1, r: 17,
@@ -231,6 +228,7 @@ export function createZone(id) {
     ...def.shrines.map(s => ({ x: s.x, y: s.y, r: 230 })),
   ]
   if (def.meditation) arrivals.push({ x: def.meditation.x, y: def.meditation.y, r: 210 })
+  if (def.npc) arrivals.push({ x: def.npc.x, y: def.npc.y, r: 210 })
   for (let i = 0; i < def.enemyCount; i++) {
     let placed = false
     for (let t = 0; t < 400 && !placed; t++) {
@@ -311,6 +309,15 @@ export function nearestInteractable(zone, x, y, maxDist = 94) {
   if (zone.def.meditation) {
     const meditation = zone.def.meditation
     consider('meditation', meditation, meditation.x, meditation.y)
+  }
+  if (zone.def.npc) {
+    const npc = zone.def.npc
+    const reach = Math.max(30, (npc.r || 46) + 20)
+    const d = dist2(x, y, npc.x, npc.y)
+    if (d < Math.min(bestD, reach * reach)) {
+      bestD = Math.min(bestD, reach * reach)
+      best = { kind: 'npc', obj: npc, dist: Math.sqrt(d) }
+    }
   }
   return best
 }

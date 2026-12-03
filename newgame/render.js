@@ -43,6 +43,7 @@ export function render(game) {
   drawPortals(ctx, game)
   drawShrines(ctx, game)
   drawMeditationZones(ctx, game)
+  drawNpcs(ctx, game)
   drawNodes(ctx, game)
   drawObstacles(ctx, game)
   drawTelegraphs(ctx, game)
@@ -768,45 +769,56 @@ function drawMeditationZones(ctx, game) {
   ctx.restore()
 }
 
+function drawNpcs(ctx, game) {
+  const t = game.time
+  for (const npc of game.world.npcs || []) {
+    const near = Math.hypot(game.player.x - npc.x, game.player.y - npc.y) < (npc.r || 46) + 20
+    // robe
+    ctx.fillStyle = 'rgba(24,30,38,0.92)'
+    ctx.beginPath()
+    ctx.ellipse(npc.x, npc.y + 12, 14, 18, 0, 0, TAU)
+    ctx.fill()
+    // shoulders
+    ctx.fillStyle = 'rgba(52,46,38,0.95)'
+    ctx.beginPath()
+    ctx.ellipse(npc.x, npc.y - 2, 11, 8, 0, 0, TAU)
+    ctx.fill()
+    // head
+    ctx.fillStyle = '#4a4238'
+    ctx.beginPath()
+    ctx.arc(npc.x, npc.y - 12, 8, 0, TAU)
+    ctx.fill()
+    // eyes
+    ctx.fillStyle = '#e8e2d2'
+    ctx.beginPath()
+    ctx.arc(npc.x - 3, npc.y - 13, 1.2, 0, TAU)
+    ctx.arc(npc.x + 3, npc.y - 13, 1.2, 0, TAU)
+    ctx.fill()
+    // staff
+    ctx.strokeStyle = '#8a7a55'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(npc.x, npc.y - 22)
+    ctx.lineTo(npc.x - 8, npc.y - 44)
+    ctx.stroke()
+    // name
+    if (near) {
+      ctx.font = '600 11px Georgia, serif'
+      ctx.textAlign = 'center'
+      ctx.fillStyle = 'rgba(240,250,235,0.85)'
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+      ctx.lineWidth = 3
+      ctx.strokeText(npc.name, npc.x, npc.y - 58)
+      ctx.fillText(npc.name, npc.x, npc.y - 58)
+      ctx.textAlign = 'left'
+    }
+  }
+}
+
 function drawNodes(ctx, game) {
   const t = game.time
   for (const node of game.world.nodes) {
-    if (node.type === 'qi') {
-      if (node.active) {
-        const pulse = 0.5 + Math.sin(t * 2 + node.seed * 6) * 0.18
-        ctx.save()
-        ctx.globalCompositeOperation = 'lighter'
-        const g = ctx.createRadialGradient(node.x, node.y, 2, node.x, node.y, node.r + 18)
-        g.addColorStop(0, `rgba(150,255,235,${0.55 + pulse * 0.2})`)
-        g.addColorStop(0.5, 'rgba(90,210,190,0.22)')
-        g.addColorStop(1, 'rgba(60,150,140,0)')
-        ctx.fillStyle = g
-        ctx.beginPath()
-        ctx.ellipse(node.x, node.y, node.r + 18, (node.r + 18) * 0.7, 0, 0, TAU)
-        ctx.fill()
-        ctx.strokeStyle = 'rgba(180,255,240,0.55)'
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.ellipse(node.x, node.y, node.r * 0.7, node.r * 0.42, t * 0.8, 0, TAU)
-        ctx.stroke()
-        ctx.restore()
-        for (let i = 0; i < 4; i++) {
-          const p = (t * 0.35 + i * 0.25 + node.seed) % 1
-          ctx.globalAlpha = (1 - p) * 0.8
-          ctx.fillStyle = '#b8fff0'
-          ctx.beginPath()
-          ctx.arc(node.x + Math.sin(p * 7 + i) * 12, node.y - p * 38, 2.2, 0, TAU)
-          ctx.fill()
-        }
-        ctx.globalAlpha = 1
-      } else {
-        ctx.strokeStyle = 'rgba(90,110,100,0.35)'
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.ellipse(node.x, node.y, node.r * 0.7, node.r * 0.4, 0, 0, TAU)
-        ctx.stroke()
-      }
-    } else if (node.type === 'herb') {
+    if (node.type === 'herb') {
       if (node.active) {
         const color = node.color
         const sway = Math.sin(t * 2 + node.seed * 9) * 3
@@ -2131,7 +2143,7 @@ export function drawMinimap(game, canvas) {
   for (const s of world.def.shrines) dot(s.x, s.y, 2.6, game.player.discovered[game.zoneId] ? '#ffd36e' : 'rgba(160,150,120,0.5)')
   for (const n of world.nodes) {
     if (!n.active) continue
-    dot(n.x, n.y, 1.4, n.type === 'qi' ? '#7fe3d4' : n.type === 'herb' ? '#8fd47a' : '#b8c4d4')
+    dot(n.x, n.y, 1.4, n.type === 'herb' ? '#8fd47a' : '#b8c4d4')
   }
   for (const e of game.enemies) {
     if (e.dead) continue
