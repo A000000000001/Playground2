@@ -14,6 +14,9 @@ const COMBO = [
   { dmg: 1.65, range: 118, arc: 2.34, knock: 23, recover: 0.52, shake: 7.5 },
 ]
 
+// Global difficulty multiplier for every enemy's health, damage, and shield.
+const ENEMY_STAT_MULTIPLIER = 2
+
 function makeEnemy(type, x, y, isBoss, player, zoneDef) {
   const data = isBoss ? BOSSES[type] : BEASTS[type]
   if (!data) return null
@@ -26,8 +29,8 @@ function makeEnemy(type, x, y, isBoss, player, zoneDef) {
   const realmScale = Math.pow(1.10, realmIndex * 2 + stageOffset) * Math.pow(1.25, realmIndex)
   const demigodScale = isBoss && data.scalesWithDemigod ? Math.pow(1.26, tier - 1) : 1
   const scale = realmScale * demigodScale
-  const hp = Math.max(1, Math.round(data.hp * scale))
-  const shield = data.shield ? Math.round(data.shield * scale) : 0
+  const hp = Math.max(1, Math.round(data.hp * scale * ENEMY_STAT_MULTIPLIER))
+  const shield = data.shield ? Math.round(data.shield * scale * ENEMY_STAT_MULTIPLIER) : 0
   const skills = isBoss
     ? ['slam', 'charge', 'fan', 'nova']
     : data.elite ? ['slam', 'fan'] : []
@@ -47,7 +50,7 @@ function makeEnemy(type, x, y, isBoss, player, zoneDef) {
     maxShield: shield,
     shieldBroken: false,
     vulnerable: 1,
-    atk: Math.max(1, Math.round(data.atk * scale)),
+    atk: Math.max(1, Math.round(data.atk * scale * ENEMY_STAT_MULTIPLIER)),
     speed: data.speed,
     color: data.color,
     dark: data.dark,
