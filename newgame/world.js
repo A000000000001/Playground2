@@ -146,6 +146,7 @@ export function createZone(id) {
     ...def.shrines.map(s => ({ x: s.x, y: s.y, r: 130 })),
     ...def.landmarks.map(l => ({ x: l.x, y: l.y, r: l.r * 0.82 })),
   ]
+  if (def.meditation) reserved.push({ x: def.meditation.x, y: def.meditation.y, r: def.meditation.r + 56 })
   if (def.boss) reserved.push({ x: def.boss.x, y: def.boss.y, r: 165 })
 
   // Obstacles ────────────────────────────────────────────────────────────────
@@ -229,6 +230,7 @@ export function createZone(id) {
     ...def.portals.map(p => ({ x: p.x, y: p.y, r: 240 })),
     ...def.shrines.map(s => ({ x: s.x, y: s.y, r: 230 })),
   ]
+  if (def.meditation) arrivals.push({ x: def.meditation.x, y: def.meditation.y, r: 210 })
   for (let i = 0; i < def.enemyCount; i++) {
     let placed = false
     for (let t = 0; t < 400 && !placed; t++) {
@@ -305,6 +307,10 @@ export function nearestInteractable(zone, x, y, maxDist = 94) {
   }
   for (const shrine of zone.def.shrines) {
     consider('shrine', shrine, shrine.x, shrine.y)
+  }
+  if (zone.def.meditation) {
+    const meditation = zone.def.meditation
+    consider('meditation', meditation, meditation.x, meditation.y)
   }
   return best
 }

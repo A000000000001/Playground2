@@ -7,6 +7,7 @@ import {
 import {
   maxHpOf, atkOf, speedOf, qiMaxOf, qiAbsorbOf, itemCount, herbCount, oreCount,
   canUpgradeSword, upgradeCost, canTemperSword, temperCost, canCraft, artCooldownOf, hasSave,
+  meditationRateOf,
 } from './state.js'
 import { drawMinimap } from './render.js'
 import { isMuted, toggleMuted, playSfx } from './audio.js'
@@ -64,6 +65,7 @@ export class UI {
     this.buildMinimap()
     this.buildBossBar()
     this.buildPrompt()
+    this.buildMeditationHud()
     this.buildBreakthrough()
     this.buildTopButtons()
     this.buildActions()
@@ -151,6 +153,20 @@ export class UI {
     this.root.append(this.prompt)
   }
 
+  buildMeditationHud() {
+    this.meditationHud = el('div', 'meditation-hud hidden')
+    this.meditationIcon = el('span', 'meditation-icon', '☯')
+    const text = el('div', 'meditation-text')
+    this.meditationRate = el('span', 'meditation-rate', 'Meditating · +0 Qi/s')
+    const hint = el('span', 'meditation-hint', 'Movement and arts sealed · press E to rise')
+    text.append(this.meditationRate, hint)
+    const cancel = el('button', 'meditation-cancel', 'Cancel')
+    cancel.title = 'Rise from meditation'
+    tap(cancel, () => this.actions.cancelMeditation())
+    this.meditationHud.append(this.meditationIcon, text, cancel)
+    this.root.append(this.meditationHud)
+  }
+
   buildBreakthrough() {
     this.breakthrough = el('button', 'breakthrough hidden')
     this.breakthrough.append(el('span', 'bt-main', 'Breakthrough'), el('span', 'bt-sub', 'Qi is full'))
@@ -226,7 +242,7 @@ export class UI {
 
   buildHints() {
     const hint = el('div', 'desktop-hints',
-      'WASD move · J combo · K dash · 1–4 arts · E gather · F flight · B bag · M shrines')
+      'WASD move · J combo · K dash · 1–4 arts · E gather / meditate · F flight · B bag · M shrines')
     this.root.append(hint)
   }
 
@@ -347,7 +363,7 @@ export class UI {
       el('span', '', 'J — 3-hit combo'),
       el('span', '', 'K — dash'),
       el('span', '', '1–4 — arts'),
-      el('span', '', 'E — gather / shrine'),
+      el('span', '', 'E — gather / meditate'),
       el('span', '', 'F — sword flight'),
       el('span', '', 'B — bag'),
       el('span', '', 'M — wayshrines'),
@@ -794,6 +810,7 @@ export class UI {
     const realm = realmOf(player)
     const maxHp = maxHpOf(player)
     const qiMax = qiMaxOf(player)
+    const meditating = !!player.meditating
 
     setText(this.portrait, realm.glyph)
     setText(this.realmChip, realmLabelOf(player))
@@ -805,7 +822,7 @@ export class UI {
     setText(this.stoneText, formatNumber(player.stones))
     setText(this.killText, formatNumber(player.kills))
 
-    const ready = player.qi >= qiMax - 0.01
+    const ready = !meditating && player.qi >= qiMax - 0.01
     this.breakthrough.classList.toggle('hidden', !ready)
     if (ready) {
       setText(this.breakthrough.lastChild, nextBreakthroughOf(player).label)
@@ -841,17 +858,39 @@ export class UI {
       this.bossBar.classList.add('hidden')
     }
 
+    // meditation locks movement, attacks, dashes and arts until you cancel.
+    this.meditationHud.classList.toggle('hidden', !meditating)
+    this.attackBtn.disabled = meditating
+    this.dashBtn.disabled = meditating
+    for (const artButton of this.artButtons) artButton.button.disabled = meditating
+    this.joyZone.classList.toggle('locked', meditating)
+    this.root.classList.toggle('meditating', meditating)
+
     // interaction prompt
     const near = game.near
-    if (near) {
+    if (meditating) {
+      const rate = meditationRateOf(player, ZONES[game.zoneId])
+      setText(this.meditationRate, player.qi >= qiMax - 0.01
+        ? 'Meditating · qi is full'
+        : `Meditating · +${formatNumber(rate)} Qi/s`)
+      this.prompt.classList.add('hidden')
+      this.interactBtn.classList.add('hidden')
+    } else if (near) {
       this.prompt.classList.remove('hidden')
-      setText(this.promptText, near.kind === 'node'
-        ? `${near.obj.label}  ·  ${near.obj.type === 'qi'
+      if (near.kind === 'node') {
+        setText(this.promptText, `${near.obj.label}  ·  ${near.obj.type === 'qi'
           ? `+${formatNumber(near.obj.amount)} Qi × absorption`
-          : `+${ITEMS[near.obj.item]?.name || 'resource'}`}`
-        : `Rest at ${near.obj.name} — travel, alchemy & bounties`)
+          : `+${ITEMS[near.obj.item]?.name || 'resource'}`}`)
+      } else if (near.kind === 'meditation') {
+        const rate = meditationRateOf(player, ZONES[game.zoneId])
+        setText(this.promptText, `Meditate at ${near.obj.name} — +${formatNumber(rate)} Qi/s`)
+      } else {
+        setText(this.promptText, `Rest at ${near.obj.name} — travel, alchemy & bounties`)
+      }
       this.interactBtn.classList.remove('hidden')
-      setText(this.interactBtn.lastChild, near.kind === 'node' ? 'Gather' : 'Shrine')
+      setText(this.interactBtn.lastChild, near.kind === 'node'
+        ? 'Gather'
+        : near.kind === 'meditation' ? 'Meditate' : 'Shrine')
     } else {
       this.prompt.classList.add('hidden')
       this.interactBtn.classList.add('hidden')

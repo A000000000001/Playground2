@@ -64,6 +64,7 @@ export function createPlayer() {
     buffs: { surge: 0, jade: 0 },
     bounty: null,
     flight: false,
+    meditating: false,
   }
   player.hp = maxHpOf(player)
   return player
@@ -116,6 +117,16 @@ export function gatherMultOf(player) {
 
 export function damageTakenMult(player) {
   return player.buffs && player.buffs.jade > 0 ? 0.7 : 1
+}
+
+// Meditation draws ambient qi continuously. The rate scales with your qi
+// capacity, the region's richness, and Spirit Surge, so it stays useful from
+// the first valley to the Primordial Throne.
+export function meditationRateOf(player, zone) {
+  const zoneIndex = Math.max(0, Number(zone?.index) | 0)
+  const zoneBonus = 1 + zoneIndex * 0.03
+  const surge = player.buffs && player.buffs.surge > 0 ? 2 : 1
+  return Math.max(1, qiMaxOf(player) * 0.02 * zoneBonus * surge)
 }
 
 export function addQi(player, amount) {
@@ -505,6 +516,7 @@ export function saveGame(player) {
     buffs: player.buffs,
     bounty: player.bounty,
     flight: !!player.flight,
+    meditating: !!player.meditating,
     savedAt: Date.now(),
   }
   try {
@@ -594,6 +606,7 @@ export function loadGame() {
       },
       bounty: null,
       flight: !!data.flight,
+      meditating: !!data.meditating,
     }
 
     if (data.bounty && typeof data.bounty === 'object' && ZONES[data.bounty.zone]) {

@@ -606,6 +606,12 @@ function buildZone(index) {
     ],
     portals,
     shrines: [shrine],
+    meditation: {
+      x: 760 + (index % 3) * 46,
+      y: 700 + (index % 4) * 34,
+      r: 92,
+      name: `${spec.name} Meditation Circle`,
+    },
     landmarks: [
       { x: 1320, y: 600, r: 164, kind: spec.landmark, name: spec.landmarkName },
     ],
