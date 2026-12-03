@@ -39,7 +39,7 @@ Open `index.html` through any static server, or run the project's preview. The g
 
 ### World
 
-Fourteen regions run east from the **Misty Bamboo Valley** to the **Primordial Nine-Heavens Throne**, each with its own biome, herbs, ore, beasts, wayshrine, landmark, and shielded guardian. Guardians raise a qi shield and telegraph wide AoE strikes; break the shield to stun them and expose +50% damage.
+Fourteen regions run east from the **Misty Bamboo Valley** to the **Primordial Nine-Heavens Throne**, each with its own biome, herbs, ore, beasts, wayshrine, landmark, and shielded guardian. Guardians raise a qi shield and telegraph wide AoE strikes; break the shield to stun them and expose +50% damage. Enemies scale with their region's realm — normal beasts at Early, elites at Mid, and guardians at Peak. Elites wield two techniques (slam and fan), while guardians wield four (slam, charge, fan, and nova).
 
 Spirit qi rises from meditation circles rather than the ground. Each region's Elder offers a guardian quest: accept it, fell the region Guardian, then return to the Elder for silver, ore, and spirit crystals.
 

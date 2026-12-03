@@ -1,6 +1,6 @@
 // Combat: roaming beasts, guardians, combo attacks, arts, projectiles and effects.
 
-import { BEASTS, BOSSES, ARTS } from './data.js'
+import { BEASTS, BOSSES, ARTS, REALMS } from './data.js'
 import {
   atkOf, maxHpOf, gainQi, addSilver, addStones, addItem,
   artPowerOf, artCooldownOf, gatherMultOf, damageTakenMult,
@@ -19,14 +19,24 @@ function makeEnemy(type, x, y, isBoss, player, zoneDef) {
   if (!data) return null
 
   const tier = Math.max(1, Number(player.demigodTier) | 0 || 1)
-  const scale = isBoss && data.scalesWithDemigod ? Math.pow(1.26, tier - 1) : 1
-  const hp = Math.round(data.hp * scale)
+  const realmIndex = Math.max(0, Math.min(REALMS.length - 1, Number(zoneDef?.index) | 0))
+  // Enemies grow with the realm they inhabit. Normal beasts sit at the realm's
+  // Early stage, elites at Mid, and guardians at Peak.
+  const stageOffset = isBoss ? 2 : data.elite ? 1 : 0
+  const realmScale = Math.pow(1.10, realmIndex * 2 + stageOffset) * Math.pow(1.25, realmIndex)
+  const demigodScale = isBoss && data.scalesWithDemigod ? Math.pow(1.26, tier - 1) : 1
+  const scale = realmScale * demigodScale
+  const hp = Math.max(1, Math.round(data.hp * scale))
   const shield = data.shield ? Math.round(data.shield * scale) : 0
+  const skills = isBoss
+    ? ['slam', 'charge', 'fan', 'nova']
+    : data.elite ? ['slam', 'fan'] : []
 
   return {
     id: type,
     name: data.name,
     isBoss: !!isBoss,
+    elite: !!data.elite,
     title: data.title || '',
     x, y,
     homeX: x, homeY: y,
@@ -37,7 +47,7 @@ function makeEnemy(type, x, y, isBoss, player, zoneDef) {
     maxShield: shield,
     shieldBroken: false,
     vulnerable: 1,
-    atk: Math.round(data.atk * scale),
+    atk: Math.max(1, Math.round(data.atk * scale)),
     speed: data.speed,
     color: data.color,
     dark: data.dark,
@@ -53,6 +63,10 @@ function makeEnemy(type, x, y, isBoss, player, zoneDef) {
     roamY: y,
     cd: 0.6 + Math.random() * 0.5,
     heavyCd: 4.5,
+    skills,
+    skillIndex: 0,
+    skillCd: (isBoss ? 1.6 : 3.2) + Math.random() * 1.4,
+    charge: null,
     telegraph: null,
     attackAnim: 0,
     hitFlash: 0,
@@ -403,18 +417,41 @@ function killEnemy(game, enemy) {
   game.onEnemyKilled?.(enemy)
 }
 
-function startTelegraph(game, enemy) {
-  const heavy = enemy.heavy
-  if (!heavy) return
-  enemy.telegraph = {
-    x: game.player.x,
-    y: game.player.y,
-    r: heavy.radius,
-    t: heavy.delay,
-    max: heavy.delay,
+function startSkill(game, enemy) {
+  if (!enemy.skills?.length) return
+  const kind = enemy.skills[enemy.skillIndex % enemy.skills.length]
+  enemy.skillIndex = (enemy.skillIndex + 1) % enemy.skills.length
+  enemy.skillCd = (enemy.isBoss ? 3.4 : 5.0) + Math.random() * 1.6
+  enemy.attackAnim = 0.36
+  const player = game.player
+  const dx = player.x - enemy.x
+  const dy = player.y - enemy.y
+  const angle = Math.atan2(dy, dx)
+
+  if (kind === 'fan') {
+    enemy.telegraph = {
+      kind, x: player.x, y: player.y, r: 58,
+      t: 0.72, max: 0.72, angle, count: enemy.isBoss ? 5 : 3,
+    }
+  } else if (kind === 'charge') {
+    enemy.telegraph = {
+      kind, x: player.x, y: player.y, r: 82,
+      t: 0.65, max: 0.65, angle,
+    }
+  } else if (kind === 'nova') {
+    enemy.telegraph = {
+      kind, x: enemy.x, y: enemy.y, r: 150,
+      t: 0.95, max: 0.95, mult: 1.6,
+    }
+  } else {
+    const slam = enemy.heavy || {}
+    const delay = slam.delay || 1.15
+    enemy.telegraph = {
+      kind: 'slam', x: player.x, y: player.y,
+      r: slam.radius || (enemy.isBoss ? 112 : 82),
+      t: delay, max: delay, mult: slam.mult || 1.75,
+    }
   }
-  enemy.heavyCd = 6 + Math.random() * 2
-  enemy.attackAnim = 0.3
 }
 
 function resolveTelegraph(game, enemy) {
@@ -422,20 +459,65 @@ function resolveTelegraph(game, enemy) {
   if (!telegraph) return
   enemy.telegraph = null
   const player = game.player
+
+  if (telegraph.kind === 'fan') {
+    const count = telegraph.count || 3
+    const base = Math.atan2(telegraph.y - enemy.y, telegraph.x - enemy.x)
+    const spread = enemy.isBoss ? 0.95 : 0.62
+    const speed = 360 + Math.min(260, enemy.atk * 1.5)
+    for (let i = 0; i < count; i++) {
+      const angle = base + (count === 1 ? 0 : (i / (count - 1) - 0.5) * spread)
+      game.projectiles.push({
+        x: enemy.x + Math.cos(angle) * enemy.r * 0.9,
+        y: enemy.y + Math.sin(angle) * enemy.r * 0.9,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.6,
+        maxLife: 1.6,
+        dmg: enemy.atk * (0.62 + Math.random() * 0.12),
+        radius: 8,
+        color: enemy.color,
+        hostile: true,
+        trail: [],
+      })
+    }
+    game.rings.push({
+      x: enemy.x, y: enemy.y, r: 12, maxR: 62,
+      life: 0.35, max: 0.35, color: enemy.color, width: 3,
+    })
+    return
+  }
+
+  if (telegraph.kind === 'charge') {
+    const angle = Math.atan2(telegraph.y - enemy.y, telegraph.x - enemy.x)
+    const speed = 620 + Math.min(300, enemy.atk * 2)
+    enemy.charge = {
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      t: 0.42,
+      hit: false,
+      mult: 1.7,
+    }
+    enemy.attackAnim = 0.4
+    return
+  }
+
+  // slam and nova share the same circular shockwave.
+  const color = telegraph.kind === 'nova' ? enemy.color : '#ff7a5a'
   game.rings.push({
     x: telegraph.x, y: telegraph.y, r: 18, maxR: telegraph.r,
-    life: 0.52, max: 0.52, color: '#ff7a5a', width: 9,
+    life: 0.52, max: 0.52, color, width: 9,
   })
   game.rings.push({
     x: telegraph.x, y: telegraph.y, r: 10, maxR: telegraph.r * 0.65,
     life: 0.36, max: 0.36, color: '#ffd0a1', width: 4,
   })
-  burstParticles(game, telegraph.x, telegraph.y, 34, '#ff8a5c', {
+  burstParticles(game, telegraph.x, telegraph.y, 34, color, {
     speed: 320, life: 0.6, size: 5, gravity: 20,
   })
   game.shake = Math.max(game.shake, 15)
   if (Math.hypot(player.x - telegraph.x, player.y - telegraph.y) < telegraph.r + player.r) {
-    hurtPlayer(game, enemy.atk * (enemy.heavy?.mult || 1.75))
+    hurtPlayer(game, enemy.atk * (telegraph.mult || 1.75))
   }
 }
 
@@ -538,6 +620,7 @@ function updateEnemies(game, dt) {
     enemy.stun = Math.max(0, enemy.stun - dt)
     enemy.cd = Math.max(0, enemy.cd - dt)
     enemy.heavyCd = Math.max(0, (enemy.heavyCd || 0) - dt)
+    enemy.skillCd = Math.max(0, (enemy.skillCd || 0) - dt)
 
     const dx = player.x - enemy.x
     const dy = player.y - enemy.y
@@ -556,10 +639,27 @@ function updateEnemies(game, dt) {
       continue
     }
 
+    if (enemy.charge) {
+      const charge = enemy.charge
+      charge.t -= dt
+      enemy.facing = Math.atan2(charge.vy, charge.vx)
+      moveEnemy(game, enemy, charge.vx * dt, charge.vy * dt)
+      const hitDist = Math.hypot(player.x - enemy.x, player.y - enemy.y)
+      if (!charge.hit && hitDist < enemy.r + player.r + 10) {
+        charge.hit = true
+        hurtPlayer(game, enemy.atk * charge.mult)
+        burstParticles(game, player.x, player.y, 16, enemy.color, { speed: 220, life: 0.45, size: 4, gravity: 30 })
+      }
+      if (charge.t <= 0) enemy.charge = null
+      const bob = Math.sin(time * 3 + enemy.seed) * 1.5
+      enemy.drawY = enemy.y + bob
+      continue
+    }
+
     if (enemy.stun > 0) {
       // frozen in place — shield breaks and thunder palms buy breathing room
-    } else if (aggro && enemy.isBoss && enemy.heavy && enemy.heavyCd <= 0) {
-      startTelegraph(game, enemy)
+    } else if (aggro && enemy.skills?.length && enemy.skillCd <= 0) {
+      startSkill(game, enemy)
     } else if (aggro) {
       enemy.state = 'chase'
       enemy.facing = Math.atan2(dy, dx)

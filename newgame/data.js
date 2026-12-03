@@ -521,8 +521,10 @@ REGION_SPECS.forEach((region, index) => {
     const id = makeBeastId(index, slot)
     const ranged = slot === 1
     const elite = slot === 2
-    const hp = scalePow(38 * (ranged ? 0.88 : 1) * (elite ? 1.6 : 1), 1.45, index)
-    const atk = scalePow(5 * (ranged ? 0.9 : 1) * (elite ? 1.3 : 1), 1.38, index)
+    // Base values are shared across regions. makeEnemy() scales them by the
+    // region's realm: normal beasts at Early, elites at Mid, guardians at Peak.
+    const hp = Math.round(38 * (ranged ? 0.88 : 1) * (elite ? 1.6 : 1))
+    const atk = Math.round(5 * (ranged ? 0.9 : 1) * (elite ? 1.3 : 1))
     const qi = scalePow(8 * (ranged ? 1.2 : 1) * (elite ? 1.5 : 1), 1.42, index)
     const silverLow = scalePow(2 * (elite ? 1.8 : 1), 1.4, index)
     BEASTS[id] = {
@@ -564,12 +566,12 @@ BOSS_SPECS.forEach((spec, index) => {
     'caldera_pyre_lord', 'astral_qilin', 'thunder_sovereign', 'abyssal_warden',
     'cloud_sea_patriarch', 'nine_heavens_sovereign',
   ][index]
-  const hp = scalePow(420, 1.5, index)
+  const hp = 420
   const qi = scalePow(70, 1.48, index)
   const silverLow = scalePow(40, 1.45, index)
   BOSSES[id] = {
     id, name, title, shape, color, dark,
-    hp, atk: scalePow(11, 1.42, index),
+    hp, atk: 11,
     speed: 96 + index * 2,
     r: 30 + index * 0.9,
     qi, silver: [silverLow, Math.round(silverLow * 1.7)],
