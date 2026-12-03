@@ -44,6 +44,7 @@ export function render(game) {
   drawShrines(ctx, game)
   drawNodes(ctx, game)
   drawObstacles(ctx, game)
+  drawTelegraphs(ctx, game)
 
   const actors = [...game.enemies, game.player].sort((a, b) => (a.y || 0) - (b.y || 0))
   for (const actor of actors) {
@@ -105,7 +106,7 @@ function drawPaths(ctx, game) {
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  const soft = world.def.kind === 'valley' ? '#6b6440' : world.def.kind === 'ruin' ? '#4c4752' : '#6b7b8d'
+  const soft = world.def.path || '#6b6440'
   for (const path of paths) {
     ctx.beginPath()
     ctx.moveTo(path[0][0], path[0][1])
@@ -184,7 +185,11 @@ function drawLandmarks(ctx, game) {
         const rad = l.r * (0.2 + ((i * 53) % 70) / 100)
         const bx = l.x + Math.cos(a) * rad
         const by = l.y + Math.sin(a) * rad * 0.7
-        drawBambooStalk(ctx, bx, by, 0.8 + ((i * 29) % 40) / 100, '#6fae5d')
+        if (game.world.def.kind === 'forest') {
+          drawTree(ctx, game, { x: bx, y: by, r: 22 + (i % 5) * 3, seed: i * 0.37 })
+        } else {
+          drawBambooStalk(ctx, bx, by, 0.8 + ((i * 29) % 40) / 100, game.world.def.treeLight)
+        }
       }
       // stone lantern
       ctx.fillStyle = '#5b5a4c'
@@ -199,6 +204,18 @@ function drawLandmarks(ctx, game) {
       drawSwordRuin(ctx, game, l)
     } else if (l.kind === 'altar') {
       drawAltar(ctx, game, l)
+    } else if (l.kind === 'monument') {
+      drawMonument(ctx, game, l)
+    } else if (l.kind === 'lake') {
+      drawLakeLandmark(ctx, game, l)
+    } else if (l.kind === 'caldera') {
+      drawCalderaLandmark(ctx, game, l)
+    } else if (l.kind === 'star') {
+      drawStarCrater(ctx, game, l)
+    } else if (l.kind === 'abyss') {
+      drawAbyssRift(ctx, game, l)
+    } else if (l.kind === 'throne') {
+      drawThrone(ctx, game, l)
     }
 
     ctx.save()
@@ -344,6 +361,209 @@ function drawAltar(ctx, game, l) {
     ctx.fillRect(px - 9, l.y - 70, 18, 6)
   }
 }
+
+function drawMonument(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y + 28, 58, 20, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = rgba(def.rock, 0.95)
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y + 18, 52, 18, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = rgba(def.rockLight, 0.95)
+  ctx.fillRect(l.x - 12, l.y - 132, 24, 150)
+  ctx.fillStyle = rgba(def.rock, 0.95)
+  ctx.fillRect(l.x + 2, l.y - 132, 10, 150)
+  ctx.fillStyle = rgba(def.glow, 0.55 + Math.sin(t * 1.6) * 0.2)
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath()
+    ctx.arc(l.x, l.y - 28 - i * 26, 3.4, 0, TAU)
+    ctx.fill()
+  }
+  ctx.strokeStyle = rgba(def.glow, 0.25)
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(l.x, l.y - 150, 46 + Math.sin(t * 1.2) * 3, 0, TAU)
+  ctx.stroke()
+}
+
+function drawLakeLandmark(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  const grad = ctx.createRadialGradient(l.x, l.y, 12, l.x, l.y, l.r)
+  grad.addColorStop(0, rgba(def.glow, 0.42))
+  grad.addColorStop(0.65, 'rgba(40,110,108,0.34)')
+  grad.addColorStop(1, 'rgba(20,60,60,0)')
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y, l.r, l.r * 0.62, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = rgba(def.glow, 0.5)
+  ctx.lineWidth = 2
+  for (let i = 0; i < 4; i++) {
+    const p = (t * 0.3 + i / 4) % 1
+    ctx.globalAlpha = (1 - p) * 0.65
+    ctx.beginPath()
+    ctx.ellipse(l.x, l.y, l.r * p, l.r * 0.62 * p, 0, 0, TAU)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+  for (let i = 0; i < 9; i++) {
+    const a = i * 1.7 + 0.4
+    const rad = l.r * (0.22 + ((i * 37) % 50) / 100)
+    ctx.fillStyle = rgba(i % 2 ? def.tree : def.treeLight, 0.8)
+    ctx.beginPath()
+    ctx.ellipse(l.x + Math.cos(a) * rad, l.y + Math.sin(a) * rad * 0.62, 12, 5.5, a, 0, TAU)
+    ctx.fill()
+  }
+}
+
+function drawCalderaLandmark(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(12,8,8,0.55)'
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y, l.r, l.r * 0.6, 0, 0, TAU)
+  ctx.fill()
+  const glow = 0.55 + Math.sin(t * 1.8) * 0.16
+  const grad = ctx.createRadialGradient(l.x, l.y, 8, l.x, l.y, l.r * 0.9)
+  grad.addColorStop(0, `rgba(255,230,160,${glow})`)
+  grad.addColorStop(0.4, `rgba(255,110,60,${0.55 * glow})`)
+  grad.addColorStop(1, 'rgba(90,20,10,0)')
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y, l.r * 0.9, l.r * 0.55, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255,150,90,0.5)'
+  ctx.lineWidth = 3
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath()
+    ctx.ellipse(l.x, l.y, l.r * (0.4 + i * 0.22), l.r * (0.25 + i * 0.13), t * 0.15, 0, TAU)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 12; i++) {
+    const p = (t * 0.22 + i / 12) % 1
+    ctx.globalAlpha = (1 - p) * 0.8
+    ctx.fillStyle = i % 2 ? '#ffcf7a' : '#ff7a4a'
+    ctx.beginPath()
+    ctx.arc(l.x + Math.sin(i * 2.7) * l.r * 0.55, l.y - p * 120, 2.5, 0, TAU)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+}
+
+function drawStarCrater(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(8,10,24,0.55)'
+  ctx.beginPath()
+  ctx.ellipse(l.x, l.y, l.r, l.r * 0.6, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = rgba(def.glow, 0.45)
+  ctx.lineWidth = 3
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath()
+    ctx.ellipse(l.x, l.y, l.r * (0.45 + i * 0.18), l.r * (0.28 + i * 0.1), 0, 0, TAU)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * TAU + t * 0.05
+    const rad = l.r * (0.3 + (i % 3) * 0.16)
+    const px = l.x + Math.cos(a) * rad
+    const py = l.y + Math.sin(a) * rad * 0.6
+    ctx.save()
+    ctx.translate(px, py)
+    ctx.rotate(a)
+    ctx.fillStyle = rgba(def.glow, 0.75)
+    ctx.beginPath()
+    ctx.moveTo(0, -22 - (i % 3) * 8)
+    ctx.lineTo(7, 0)
+    ctx.lineTo(-7, 0)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+  ctx.fillStyle = `rgba(220,245,255,${0.5 + Math.sin(t * 2) * 0.2})`
+  ctx.beginPath()
+  ctx.arc(l.x, l.y - 56, 5, 0, TAU)
+  ctx.fill()
+}
+
+function drawAbyssRift(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  ctx.save()
+  ctx.translate(l.x, l.y)
+  const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, l.r)
+  grad.addColorStop(0, 'rgba(255,80,110,0.5)')
+  grad.addColorStop(0.5, 'rgba(80,20,50,0.4)')
+  grad.addColorStop(1, 'rgba(20,6,16,0)')
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.ellipse(0, 0, l.r, l.r * 0.5, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = 'rgba(4,2,6,0.9)'
+  ctx.beginPath()
+  ctx.moveTo(-l.r * 0.15, -l.r * 0.8)
+  ctx.quadraticCurveTo(l.r * 0.35, -l.r * 0.2, l.r * 0.12, l.r * 0.55)
+  ctx.quadraticCurveTo(-l.r * 0.05, l.r * 0.1, -l.r * 0.24, -l.r * 0.5)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = rgba(def.glow, 0.6 + Math.sin(t * 2) * 0.2)
+  ctx.lineWidth = 3
+  ctx.stroke()
+  for (let i = 0; i < 5; i++) {
+    const p = (t * 0.2 + i / 5) % 1
+    ctx.globalAlpha = (1 - p) * 0.8
+    ctx.fillStyle = '#ff7a9a'
+    ctx.beginPath()
+    ctx.arc(Math.sin(i * 2.1) * l.r * 0.4, -p * 110, 2.6, 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
+  ctx.globalAlpha = 1
+}
+
+function drawThrone(ctx, game, l) {
+  const t = game.time
+  const def = game.world.def
+  for (let i = 4; i >= 0; i--) {
+    const w = 100 + i * 44
+    const h = 14 + i * 6
+    ctx.fillStyle = i % 2 ? 'rgba(76,68,108,0.95)' : 'rgba(96,84,132,0.95)'
+    ctx.beginPath()
+    ctx.ellipse(l.x, l.y + 24 + i * 15, w / 2, h / 2, 0, 0, TAU)
+    ctx.fill()
+  }
+  ctx.fillStyle = 'rgba(230,214,160,0.85)'
+  ctx.fillRect(l.x - 30, l.y - 88, 12, 106)
+  ctx.fillRect(l.x + 18, l.y - 88, 12, 106)
+  ctx.fillRect(l.x - 38, l.y - 94, 76, 12)
+  ctx.fillRect(l.x - 42, l.y - 42, 84, 10)
+  ctx.fillStyle = rgba(def.glow, 0.6 + Math.sin(t * 1.8) * 0.2)
+  ctx.beginPath()
+  ctx.moveTo(l.x - 42, l.y - 100)
+  ctx.lineTo(l.x, l.y - 138)
+  ctx.lineTo(l.x + 42, l.y - 100)
+  ctx.lineTo(l.x, l.y - 112)
+  ctx.closePath()
+  ctx.fill()
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 16; i++) {
+    const a = t * 0.4 + i * (TAU / 16)
+    const rad = 70 + Math.sin(t * 1.3 + i) * 14
+    ctx.fillStyle = rgba(def.glow, 0.55)
+    ctx.beginPath()
+    ctx.arc(l.x + Math.cos(a) * rad, l.y - 70 + Math.sin(a) * rad * 0.5, 2.2, 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 
 function drawPortals(ctx, game) {
   const t = game.time
@@ -569,18 +789,26 @@ function drawObstacles(ctx, game) {
   for (const o of game.world.obstacles) {
     if (o.x < left || o.x > right || o.y < top || o.y > bottom) continue
     if (o.kind === 'tree') drawTree(ctx, game, o)
-    else if (o.kind === 'bamboo') drawBambooCluster(ctx, o)
+    else if (o.kind === 'bamboo') drawBambooCluster(ctx, game, o)
     else if (o.kind === 'pine') drawPine(ctx, game, o)
     else if (o.kind === 'rock' || o.kind === 'rubble') drawRock(ctx, game, o)
     else if (o.kind === 'pillar') drawPillar(ctx, game, o)
+    else if (o.kind === 'reed') drawReed(ctx, game, o)
+    else if (o.kind === 'deadtree') drawDeadTree(ctx, game, o)
+    else if (o.kind === 'spire') drawSpire(ctx, game, o)
+    else if (o.kind === 'cactus') drawCactus(ctx, game, o)
+    else if (o.kind === 'thorn') drawThorn(ctx, game, o)
+    else if (o.kind === 'obsidian') drawObsidian(ctx, game, o)
+    else if (o.kind === 'crystal') drawCrystal(ctx, game, o)
+    else if (o.kind === 'cloud') drawCloudRock(ctx, game, o)
   }
 }
 
 function drawTree(ctx, game, o) {
-  const peak = game.world.def.kind === 'peak'
-  const base = peak ? '#3c5568' : '#356b42'
-  const dark = peak ? '#2c4152' : '#295436'
-  const light = peak ? '#4d6d82' : '#4a8a53'
+  const def = game.world.def
+  const base = def.tree
+  const dark = def.treeDark
+  const light = def.treeLight
   ctx.fillStyle = 'rgba(0,0,0,0.28)'
   ctx.beginPath()
   ctx.ellipse(o.x, o.y + o.r * 0.7, o.r * 1.05, o.r * 0.4, 0, 0, TAU)
@@ -614,14 +842,15 @@ function drawTree(ctx, game, o) {
   }
 }
 
-function drawBambooCluster(ctx, o) {
+function drawBambooCluster(ctx, game, o) {
   ctx.fillStyle = 'rgba(0,0,0,0.25)'
   ctx.beginPath()
   ctx.ellipse(o.x, o.y + o.r * 0.5, o.r * 0.9, o.r * 0.35, 0, 0, TAU)
   ctx.fill()
+  const color = game.world.def.treeLight
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3 + o.seed * 6
-    drawBambooStalk(ctx, o.x + Math.cos(a) * o.r * 0.45, o.y + Math.sin(a) * o.r * 0.2, 0.9 + (i % 3) * 0.18, '#6fae5d')
+    drawBambooStalk(ctx, o.x + Math.cos(a) * o.r * 0.45, o.y + Math.sin(a) * o.r * 0.2, 0.9 + (i % 3) * 0.18, color)
   }
 }
 
@@ -647,6 +876,7 @@ function drawBambooStalk(ctx, x, y, scale, color) {
 }
 
 function drawPine(ctx, game, o) {
+  const def = game.world.def
   ctx.fillStyle = 'rgba(0,0,0,0.28)'
   ctx.beginPath()
   ctx.ellipse(o.x, o.y + o.r * 0.6, o.r, o.r * 0.35, 0, 0, TAU)
@@ -654,7 +884,7 @@ function drawPine(ctx, game, o) {
   ctx.fillStyle = '#4b3627'
   ctx.fillRect(o.x - 3, o.y - o.r * 0.2, 6, o.r * 0.85)
   const h = o.r * 2.1
-  ctx.fillStyle = '#334b5e'
+  ctx.fillStyle = def.treeDark
   for (let i = 0; i < 3; i++) {
     const w = o.r * (1.25 - i * 0.3)
     const yy = o.y - i * h * 0.24
@@ -664,19 +894,19 @@ function drawPine(ctx, game, o) {
     ctx.lineTo(o.x - w, yy)
     ctx.closePath()
     ctx.fill()
-    ctx.fillStyle = 'rgba(220,238,255,0.75)'
+    ctx.fillStyle = rgba(def.treeLight, 0.75)
     ctx.beginPath()
     ctx.moveTo(o.x, yy - h * 0.6)
     ctx.lineTo(o.x + w * 0.45, yy - h * 0.18)
     ctx.lineTo(o.x - w * 0.45, yy - h * 0.18)
     ctx.closePath()
     ctx.fill()
-    ctx.fillStyle = '#334b5e'
+    ctx.fillStyle = def.treeDark
   }
 }
 
 function drawRock(ctx, game, o) {
-  const ruin = game.world.def.kind === 'ruin'
+  const def = game.world.def
   ctx.fillStyle = 'rgba(0,0,0,0.3)'
   ctx.beginPath()
   ctx.ellipse(o.x, o.y + o.r * 0.5, o.r * 0.95, o.r * 0.34, 0, 0, TAU)
@@ -692,36 +922,290 @@ function drawRock(ctx, game, o) {
   ctx.moveTo(pts[0][0], pts[0][1])
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
   ctx.closePath()
-  ctx.fillStyle = ruin ? '#4a4650' : '#525a5c'
+  ctx.fillStyle = def.rock
   ctx.fill()
   ctx.beginPath()
   ctx.moveTo(pts[0][0], pts[0][1])
   for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1])
   ctx.lineTo(o.x, o.y - o.r * 0.2)
   ctx.closePath()
-  ctx.fillStyle = ruin ? '#615c68' : '#6c7476'
+  ctx.fillStyle = def.rockLight
   ctx.fill()
 }
 
 function drawPillar(ctx, game, o) {
+  const def = game.world.def
   ctx.fillStyle = 'rgba(0,0,0,0.3)'
   ctx.beginPath()
   ctx.ellipse(o.x, o.y + o.r * 0.45, o.r * 0.9, o.r * 0.3, 0, 0, TAU)
   ctx.fill()
   const h = o.r * 2.1
-  ctx.fillStyle = '#4d4a55'
+  ctx.fillStyle = def.rock
   ctx.fillRect(o.x - o.r * 0.42, o.y - h, o.r * 0.84, h + o.r * 0.3)
-  ctx.fillStyle = '#615d6b'
+  ctx.fillStyle = def.rockLight
   ctx.fillRect(o.x - o.r * 0.42, o.y - h, o.r * 0.28, h + o.r * 0.3)
-  ctx.fillStyle = '#3a3742'
+  ctx.fillStyle = 'rgba(30,28,36,0.9)'
   ctx.fillRect(o.x - o.r * 0.5, o.y - h - 6, o.r, 8)
-  ctx.strokeStyle = 'rgba(201,178,122,0.45)'
+  ctx.strokeStyle = rgba(def.glow, 0.55)
   ctx.lineWidth = 1.5
   ctx.beginPath()
   ctx.moveTo(o.x - o.r * 0.2, o.y - h + 14)
   ctx.lineTo(o.x + o.r * 0.2, o.y - h + 26)
   ctx.lineTo(o.x - o.r * 0.2, o.y - h + 42)
   ctx.stroke()
+}
+
+function drawReed(ctx, game, o) {
+  const def = game.world.def
+  const sway = Math.sin(game.time * 1.4 + o.seed * 8) * 3
+  ctx.fillStyle = 'rgba(0,0,0,0.2)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.25, o.r * 0.7, o.r * 0.22, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = def.tree
+  ctx.lineWidth = 2
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + o.seed * 5
+    const h = o.r * (0.9 + (i % 4) * 0.22)
+    ctx.beginPath()
+    ctx.moveTo(o.x + Math.cos(a) * 8, o.y)
+    ctx.quadraticCurveTo(o.x + Math.cos(a) * 12 + sway, o.y - h * 0.55,
+      o.x + Math.cos(a) * 16 + sway * 1.4, o.y - h)
+    ctx.stroke()
+  }
+  ctx.fillStyle = def.treeLight
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.3 + o.seed * 3
+    ctx.beginPath()
+    ctx.ellipse(o.x + Math.cos(a) * 14 + sway, o.y - o.r * (0.6 + i * 0.14), 7, 2.6, a * 0.2, 0, TAU)
+    ctx.fill()
+  }
+}
+
+function drawDeadTree(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.5, o.r * 0.8, o.r * 0.28, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = def.treeDark
+  ctx.lineWidth = 5
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(o.x, o.y + o.r * 0.3)
+  ctx.lineTo(o.x + 3, o.y - o.r * 1.4)
+  ctx.stroke()
+  ctx.lineWidth = 3
+  for (let i = 0; i < 5; i++) {
+    const side = i % 2 ? 1 : -1
+    const yy = o.y - o.r * (0.4 + i * 0.22)
+    ctx.beginPath()
+    ctx.moveTo(o.x, yy)
+    ctx.lineTo(o.x + side * o.r * 0.7, yy - o.r * 0.4)
+    ctx.stroke()
+  }
+}
+
+function drawSpire(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.4, o.r * 0.95, o.r * 0.3, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = def.rock
+  ctx.beginPath()
+  ctx.moveTo(o.x - o.r * 0.55, o.y + o.r * 0.2)
+  ctx.lineTo(o.x - o.r * 0.18, o.y - o.r * 2.3)
+  ctx.lineTo(o.x + o.r * 0.22, o.y - o.r * 2.0)
+  ctx.lineTo(o.x + o.r * 0.6, o.y + o.r * 0.2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = def.rockLight
+  ctx.beginPath()
+  ctx.moveTo(o.x - o.r * 0.55, o.y + o.r * 0.2)
+  ctx.lineTo(o.x - o.r * 0.18, o.y - o.r * 2.3)
+  ctx.lineTo(o.x - o.r * 0.02, o.y - o.r * 2.1)
+  ctx.lineTo(o.x - o.r * 0.16, o.y + o.r * 0.2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = rgba(def.glow, 0.35)
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(o.x - o.r * 0.1, o.y - o.r * 0.3)
+  ctx.lineTo(o.x + o.r * 0.15, o.y - o.r * 0.9)
+  ctx.lineTo(o.x - o.r * 0.05, o.y - o.r * 1.5)
+  ctx.stroke()
+}
+
+function drawCactus(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.24)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.35, o.r * 0.55, o.r * 0.2, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = def.tree
+  roundRect(ctx, o.x - o.r * 0.18, o.y - o.r * 1.8, o.r * 0.36, o.r * 2.0, o.r * 0.17)
+  ctx.fill()
+  roundRect(ctx, o.x - o.r * 0.7, o.y - o.r * 1.25, o.r * 0.9, o.r * 0.24, o.r * 0.12)
+  ctx.fill()
+  roundRect(ctx, o.x - o.r * 0.7, o.y - o.r * 1.25, o.r * 0.24, o.r * 0.75, o.r * 0.12)
+  ctx.fill()
+  ctx.fillStyle = def.treeLight
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath()
+    ctx.arc(o.x + (i % 2 ? 1 : -1) * o.r * 0.3, o.y - o.r * (0.2 + i * 0.34), 1.4, 0, TAU)
+    ctx.fill()
+  }
+}
+
+function drawThorn(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.26)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.4, o.r * 0.8, o.r * 0.26, 0, 0, TAU)
+  ctx.fill()
+  ctx.strokeStyle = def.treeDark
+  ctx.lineWidth = 4
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 4; i++) {
+    const a = o.seed * 6 + i * 1.5
+    const ex = o.x + Math.cos(a) * o.r * 0.8
+    const ey = o.y + Math.sin(a) * o.r * 0.6 - o.r * 0.7
+    ctx.beginPath()
+    ctx.moveTo(o.x, o.y)
+    ctx.quadraticCurveTo(o.x + Math.cos(a) * o.r * 0.3, o.y - o.r * 0.9, ex, ey)
+    ctx.stroke()
+    ctx.fillStyle = def.treeLight
+    ctx.beginPath()
+    ctx.ellipse(ex, ey, 8, 4, a, 0, TAU)
+    ctx.fill()
+  }
+  ctx.fillStyle = def.glow
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath()
+    ctx.arc(o.x + Math.cos(i * 2.4) * o.r * 0.45, o.y - o.r * 0.4 + Math.sin(i * 2.4) * 10, 2, 0, TAU)
+    ctx.fill()
+  }
+}
+
+function drawObsidian(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.34)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.45, o.r * 0.9, o.r * 0.3, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = '#241416'
+  ctx.beginPath()
+  ctx.moveTo(o.x - o.r * 0.8, o.y + o.r * 0.3)
+  ctx.lineTo(o.x - o.r * 0.3, o.y - o.r * 1.6)
+  ctx.lineTo(o.x + o.r * 0.1, o.y - o.r * 0.9)
+  ctx.lineTo(o.x + o.r * 0.55, o.y - o.r * 2.0)
+  ctx.lineTo(o.x + o.r * 0.8, o.y + o.r * 0.3)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,110,70,0.5)'
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath()
+    ctx.arc(o.x - o.r * 0.3 + i * o.r * 0.28, o.y - o.r * (0.3 + i * 0.25), 2.4, 0, TAU)
+    ctx.fill()
+  }
+  ctx.strokeStyle = rgba(def.glow, 0.3)
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(o.x, o.y - o.r * 0.2)
+  ctx.lineTo(o.x + o.r * 0.15, o.y - o.r * 1.2)
+  ctx.stroke()
+}
+
+function drawCrystal(ctx, game, o) {
+  const def = game.world.def
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y + o.r * 0.4, o.r * 0.8, o.r * 0.25, 0, 0, TAU)
+  ctx.fill()
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.fillStyle = rgba(def.glow, 0.18)
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y - o.r * 0.2, o.r * 1.4, o.r * 0.9, 0, 0, TAU)
+  ctx.fill()
+  ctx.restore()
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.5 + o.seed * 5
+    const h = o.r * (1.1 + (i % 3) * 0.5)
+    const px = o.x + Math.cos(a) * o.r * 0.4
+    const py = o.y + Math.sin(a) * o.r * 0.18
+    ctx.save()
+    ctx.translate(px, py)
+    ctx.rotate(a * 0.2)
+    ctx.fillStyle = i % 2 ? def.rockLight : def.glow
+    ctx.beginPath()
+    ctx.moveTo(0, -h)
+    ctx.lineTo(o.r * 0.28, 0)
+    ctx.lineTo(0, o.r * 0.2)
+    ctx.lineTo(-o.r * 0.28, 0)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+}
+
+function drawCloudRock(ctx, game, o) {
+  const def = game.world.def
+  ctx.save()
+  ctx.globalAlpha = 0.85
+  ctx.fillStyle = def.rock
+  ctx.beginPath()
+  ctx.ellipse(o.x, o.y, o.r * 1.1, o.r * 0.62, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = def.rockLight
+  ctx.beginPath()
+  ctx.ellipse(o.x - o.r * 0.3, o.y - o.r * 0.25, o.r * 0.6, o.r * 0.4, 0, 0, TAU)
+  ctx.fill()
+  ctx.fillStyle = rgba(def.glow, 0.18)
+  ctx.beginPath()
+  ctx.ellipse(o.x + o.r * 0.2, o.y + o.r * 0.2, o.r * 0.9, o.r * 0.3, 0, 0, TAU)
+  ctx.fill()
+  ctx.restore()
+}
+
+
+// ── telegraphed guardian attacks ─────────────────────────────────────────────
+
+function drawTelegraphs(ctx, game) {
+  const t = game.time
+  for (const e of game.enemies) {
+    const tele = e.telegraph
+    if (!tele) continue
+    const progress = 1 - Math.max(0, tele.t / tele.max)
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.fillStyle = `rgba(255,70,50,${0.1 + progress * 0.22})`
+    ctx.beginPath()
+    ctx.ellipse(tele.x, tele.y, tele.r, tele.r * 0.7, 0, 0, TAU)
+    ctx.fill()
+    ctx.restore()
+
+    ctx.strokeStyle = `rgba(255,120,90,${0.55 + Math.sin(t * 18) * 0.2})`
+    ctx.lineWidth = 3
+    ctx.setLineDash([12, 8])
+    ctx.lineDashOffset = -t * 40
+    ctx.beginPath()
+    ctx.ellipse(tele.x, tele.y, tele.r, tele.r * 0.7, 0, 0, TAU)
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    ctx.fillStyle = 'rgba(255,80,60,0.24)'
+    ctx.beginPath()
+    ctx.ellipse(tele.x, tele.y, tele.r * progress, tele.r * 0.7 * progress, 0, 0, TAU)
+    ctx.fill()
+
+    ctx.fillStyle = 'rgba(255,210,180,0.9)'
+    ctx.font = '700 13px "Trebuchet MS", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('!', tele.x, tele.y + 5)
+    ctx.textAlign = 'left'
+  }
 }
 
 // ── actors ───────────────────────────────────────────────────────────────────
@@ -753,6 +1237,34 @@ function drawEnemy(ctx, game, e) {
     ctx.restore()
   }
 
+  if (e.isBoss && e.shield > 0) {
+    const pct = Math.max(0, e.shield / Math.max(1, e.maxShield))
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.strokeStyle = `rgba(190,170,255,${0.32 + pct * 0.4})`
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.arc(x, y, r * 1.55 + Math.sin(t * 3 + e.seed) * 3, 0, TAU)
+    ctx.stroke()
+    ctx.strokeStyle = `rgba(150,130,255,${0.16 + pct * 0.2})`
+    ctx.lineWidth = 8
+    ctx.beginPath()
+    ctx.arc(x, y, r * 1.55, t * 0.7, t * 0.7 + TAU * pct)
+    ctx.stroke()
+    ctx.restore()
+  }
+  if (e.shieldBroken) {
+    const pulse = 0.4 + Math.sin(t * 4 + e.seed) * 0.16
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.strokeStyle = `rgba(255,210,120,${pulse})`
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(x, y, r * 1.3, 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+  }
+
   ctx.save()
   ctx.translate(x, y)
   const wob = e.attackAnim > 0 ? 1 + Math.sin((1 - e.attackAnim / 0.24) * Math.PI) * 0.16 : 1
@@ -774,6 +1286,16 @@ function drawEnemy(ctx, game, e) {
   ctx.fillStyle = e.isBoss ? '#ffb36b' : pct > 0.5 ? '#e86060' : '#ff8a5c'
   roundRect(ctx, x - barW / 2, barY, barW * pct, 4, 2)
   ctx.fill()
+
+  if (e.maxShield > 0) {
+    const sy2 = barY + 6
+    ctx.fillStyle = 'rgba(10,12,14,0.78)'
+    roundRect(ctx, x - barW / 2 - 1, sy2 - 1, barW + 2, 5, 2.5)
+    ctx.fill()
+    ctx.fillStyle = e.shield > 0 ? '#b9a8ff' : '#6a5a7a'
+    roundRect(ctx, x - barW / 2, sy2, barW * Math.max(0, e.shield / e.maxShield), 3, 1.5)
+    ctx.fill()
+  }
 
   if (e.isBoss) {
     ctx.font = '600 10px Georgia, serif'
@@ -1057,27 +1579,62 @@ function drawPlayer(ctx, game) {
     ctx.restore()
   }
 
+  // Spirit Sword Flight — a glowing blade and a long comet trail.
+  if (p.flight) {
+    const back = p.facing + Math.PI
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.strokeStyle = rgba(realm.aura, 0.55)
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.moveTo(p.x + Math.cos(back) * 18, p.y + Math.sin(back) * 18)
+    ctx.lineTo(p.x + Math.cos(back) * 96, p.y + Math.sin(back) * 96)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(235,250,255,0.8)'
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(p.x + Math.cos(back) * 18, p.y + Math.sin(back) * 18)
+    ctx.lineTo(p.x + Math.cos(back) * 90, p.y + Math.sin(back) * 90)
+    ctx.stroke()
+    for (let i = 0; i < 5; i++) {
+      const pct = (t * 0.7 + i / 5) % 1
+      ctx.fillStyle = rgba(realm.aura, (1 - pct) * 0.55)
+      ctx.beginPath()
+      ctx.arc(p.x + Math.cos(back) * (20 + pct * 100) + Math.sin(t * 5 + i) * 6,
+        p.y + Math.sin(back) * (20 + pct * 100) + Math.cos(t * 5 + i) * 6,
+        2.4 * (1 - pct * 0.5), 0, TAU)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
   drawShadow(ctx, p.x, p.y, 16)
 
   // qi aura
-  if (p.realm > 0 || p.qi >= (realm.qiMax || 1) * 0.9) {
+  const realmIndex = Math.max(0, Math.min(REALMS.length - 1, p.realm | 0))
+  const stageRank = realm.stageFree ? Math.max(0, (p.demigodTier | 0) - 1) : Math.max(0, p.stage | 0)
+  const auraPower = (realm.auraPower || 0.4) + stageRank * 0.025
+  if (realmIndex > 0 || p.qi >= (realm.qiMax || 1) * 0.9) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
-    const intensity = 0.25 + p.realm * 0.12 + (p.qi / realm.qiMax) * 0.1
-    for (let i = 0; i <= p.realm; i++) {
-      const rad = 24 + i * 8 + Math.sin(t * 2 + i) * 2
-      ctx.strokeStyle = rgba(realm.aura, intensity * (0.8 - i * 0.12))
+    const qiPct = Math.min(1, p.qi / Math.max(1, realm.qiMax))
+    const intensity = 0.18 + auraPower * 0.3 + qiPct * 0.14
+    const rings = 1 + Math.min(6, realmIndex)
+    for (let i = 0; i < rings; i++) {
+      const rad = 24 + i * 9 + Math.sin(t * 2 + i) * 2
+      ctx.strokeStyle = rgba(realm.aura, intensity * (0.9 - i * 0.1))
       ctx.lineWidth = 2
       ctx.beginPath()
       ctx.arc(p.x, p.y, rad, t * (0.5 + i * 0.15), t * (0.5 + i * 0.15) + TAU * 0.72)
       ctx.stroke()
     }
-    for (let i = 0; i < 2 + p.realm * 2; i++) {
-      const a = t * 0.9 + i * (TAU / (2 + p.realm * 2))
-      const rad = 30 + Math.sin(t * 1.7 + i) * 7
+    const motes = 3 + Math.min(10, realmIndex * 2 + stageRank)
+    for (let i = 0; i < motes; i++) {
+      const a = t * 0.9 + i * (TAU / motes)
+      const rad = 30 + auraPower * 14 + Math.sin(t * 1.7 + i) * 7
       ctx.fillStyle = rgba(realm.aura, 0.5)
       ctx.beginPath()
-      ctx.arc(p.x + Math.cos(a) * rad, p.y + Math.sin(a) * rad * 0.7, 2, 0, TAU)
+      ctx.arc(p.x + Math.cos(a) * rad, p.y + Math.sin(a) * rad * 0.7, 2 + auraPower * 1.4, 0, TAU)
       ctx.fill()
     }
     ctx.restore()
@@ -1192,32 +1749,39 @@ function drawPlayer(ctx, game) {
 
 function drawProjectiles(ctx, game) {
   for (const proj of game.projectiles) {
+    const color = proj.hostile ? (proj.color || '#ff7a5a') : proj.color
     for (const trail of proj.trail) {
       ctx.globalAlpha = (trail.life / 0.16) * 0.5
-      ctx.fillStyle = proj.color
+      ctx.fillStyle = color
       ctx.beginPath()
-      ctx.arc(trail.x, trail.y, 4, 0, TAU)
+      ctx.arc(trail.x, trail.y, proj.hostile ? 3.2 : 4, 0, TAU)
       ctx.fill()
     }
     ctx.globalAlpha = 1
     ctx.save()
     ctx.translate(proj.x, proj.y)
     ctx.rotate(Math.atan2(proj.vy, proj.vx))
-    ctx.shadowColor = proj.color
+    ctx.shadowColor = color
     ctx.shadowBlur = 16
-    ctx.strokeStyle = '#ffffff'
-    ctx.lineWidth = 3
+    ctx.strokeStyle = proj.hostile ? '#ffd6c8' : '#ffffff'
+    ctx.lineWidth = proj.hostile ? 2.4 : 3
     ctx.beginPath()
     ctx.moveTo(-20, 0)
     ctx.lineTo(18, 0)
     ctx.stroke()
-    ctx.strokeStyle = proj.color
+    ctx.strokeStyle = color
     ctx.lineWidth = 1.5
     ctx.beginPath()
     ctx.moveTo(-16, -3)
     ctx.lineTo(16, 0)
     ctx.lineTo(-16, 3)
     ctx.stroke()
+    if (proj.hostile) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.arc(0, 0, 4.5, 0, TAU)
+      ctx.fill()
+    }
     ctx.restore()
   }
 }
@@ -1228,7 +1792,7 @@ function drawEffects(ctx, game) {
     ctx.save()
     ctx.globalCompositeOperation = 'lighter'
     ctx.strokeStyle = rgba(s.color, p * 0.9)
-    ctx.lineWidth = 10 * p + 2
+    ctx.lineWidth = (s.heavy ? 16 : 10) * p + 2
     ctx.beginPath()
     ctx.arc(s.x, s.y, s.range * (1 - p * 0.18), s.angle - s.arc / 2, s.angle + s.arc / 2)
     ctx.stroke()
@@ -1286,42 +1850,70 @@ function drawNumbers(ctx, game) {
 function drawWeather(ctx, game, w, h) {
   const kind = game.world.def.kind
   const t = game.time
-  if (kind === 'valley') {
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    for (let i = 0; i < 22; i++) {
-      const x = ((i * 193.7 + Math.sin(t * 0.5 + i) * 40) % (w + 80)) - 40
-      const y = ((i * 311.3 + Math.cos(t * 0.4 + i * 1.7) * 30) % (h + 80)) - 40
-      const glow = 0.25 + Math.sin(t * 2 + i) * 0.18
-      ctx.fillStyle = `rgba(190,255,160,${Math.max(0, glow)})`
+  const configs = {
+    bamboo: { color: '190,255,160', count: 26, motion: 'rise', speed: 24, size: 1.9, glow: true },
+    marsh: { color: '160,240,220', count: 34, motion: 'drift', speed: 10, size: 2.2, glow: true },
+    foothills: { color: '220,200,150', count: 26, motion: 'drift', speed: 14, size: 1.7, glow: false },
+    gorge: { color: '255,160,110', count: 30, motion: 'fall', speed: 30, size: 3, glow: false, leaf: true },
+    canyon: { color: '240,215,160', count: 34, motion: 'drift', speed: 34, size: 1.6, glow: false },
+    lake: { color: '160,255,240', count: 28, motion: 'rise', speed: 16, size: 2.2, glow: true },
+    forest: { color: '150,255,170', count: 32, motion: 'rise', speed: 18, size: 2, glow: true },
+    ruin: { color: '210,200,170', count: 36, motion: 'drift', speed: 12, size: 1.7, glow: false },
+    caldera: { color: '255,150,80', count: 40, motion: 'rise', speed: 38, size: 2.2, glow: true },
+    plateau: { color: '170,215,255', count: 34, motion: 'drift', speed: 8, size: 2, glow: true },
+    thunder: { color: '220,220,255', count: 60, motion: 'rain', speed: 42, size: 1.5, glow: false },
+    abyss: { color: '255,110,150', count: 28, motion: 'rise', speed: 20, size: 2.2, glow: true },
+    cloudsea: { color: '210,245,255', count: 26, motion: 'drift', speed: 26, size: 3.2, glow: true },
+    throne: { color: '255,230,160', count: 38, motion: 'rise', speed: 18, size: 2.4, glow: true },
+  }
+  const cfg = configs[kind]
+  if (!cfg) return
+  ctx.save()
+  if (cfg.glow) ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < cfg.count; i++) {
+    const seed = i * 97.31
+    let x
+    let y
+    if (cfg.motion === 'rise') {
+      x = ((seed + Math.sin(t * 0.5 + i) * 40) % (w + 80)) - 40
+      y = h + 20 - ((seed * 1.7 + t * cfg.speed) % (h + 80))
+    } else if (cfg.motion === 'rain') {
+      x = ((seed + Math.sin(t * 0.7 + i) * 12) % (w + 40)) - 20
+      y = ((seed * 2.1 + t * cfg.speed) % (h + 40)) - 20
+    } else if (cfg.motion === 'fall') {
+      x = ((seed + Math.sin(t * 0.9 + i * 1.7) * 44) % (w + 80)) - 40
+      y = ((seed * 1.4 + t * cfg.speed) % (h + 80)) - 40
+    } else {
+      x = ((seed * 1.9 + t * cfg.speed * (0.4 + (i % 4) * 0.18)) % (w + 80)) - 40
+      y = ((seed + Math.cos(t * 0.4 + i) * 30) % (h + 80)) - 40
+    }
+    const alpha = cfg.motion === 'rain'
+      ? 0.16 + (i % 5) * 0.05
+      : 0.14 + (i % 4) * 0.05
+    ctx.fillStyle = `rgba(${cfg.color},${alpha})`
+    if (cfg.leaf) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate(t * 1.2 + i)
       ctx.beginPath()
-      ctx.arc(x, y, 1.8, 0, TAU)
+      ctx.ellipse(0, 0, cfg.size * 2, cfg.size * 0.8, 0, 0, TAU)
+      ctx.fill()
+      ctx.restore()
+    } else if (cfg.motion === 'rain') {
+      ctx.fillRect(x, y, 1.2, 9 + (i % 4) * 3)
+    } else {
+      ctx.beginPath()
+      ctx.arc(x, y, cfg.size * (0.6 + (i % 3) * 0.3), 0, TAU)
       ctx.fill()
     }
-    ctx.restore()
-  } else if (kind === 'ruin') {
-    ctx.save()
-    for (let i = 0; i < 34; i++) {
-      const x = ((i * 137.3 + t * (8 + i % 5)) % (w + 40)) - 20
-      const y = ((i * 211.9 + Math.sin(t * 0.6 + i) * 18) % (h + 40)) - 20
-      ctx.fillStyle = `rgba(210,200,170,${0.06 + (i % 4) * 0.02})`
-      ctx.beginPath()
-      ctx.arc(x, y, 1.6, 0, TAU)
-      ctx.fill()
+  }
+  ctx.restore()
+  if (kind === 'thunder') {
+    const flash = Math.max(0, Math.sin(t * 0.7) - 0.985) * 8
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(220,225,255,${Math.min(0.18, flash * 0.06)})`
+      ctx.fillRect(0, 0, w, h)
     }
-    ctx.restore()
-  } else if (kind === 'peak') {
-    ctx.save()
-    for (let i = 0; i < 70; i++) {
-      const speed = 10 + (i % 6) * 6
-      const x = ((i * 149.7 + Math.sin(t * 0.7 + i) * 24) % (w + 30)) - 15
-      const y = ((i * 97.3 + t * speed) % (h + 30)) - 15
-      ctx.fillStyle = `rgba(235,248,255,${0.18 + (i % 5) * 0.06})`
-      ctx.beginPath()
-      ctx.arc(x, y, 1 + (i % 3) * 0.7, 0, TAU)
-      ctx.fill()
-    }
-    ctx.restore()
   }
 }
 

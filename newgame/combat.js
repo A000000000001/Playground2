@@ -1,14 +1,28 @@
-// Combat: roaming beasts, boss encounters, arts, projectiles and effects.
+// Combat: roaming beasts, guardians, combo attacks, arts, projectiles and effects.
 
 import { BEASTS, BOSSES, ARTS } from './data.js'
-import { atkOf, maxHpOf, addQi, addSilver, addStones, addItem } from './state.js'
+import {
+  atkOf, maxHpOf, addQi, gainQi, addSilver, addStones, addItem,
+  artPowerOf, artCooldownOf, gatherMultOf, damageTakenMult,
+} from './state.js'
 import { resolveCircle } from './world.js'
+import { playSfx } from './audio.js'
 
-const DROP_HERB = { valley: 'spirit_herb', ruin: 'jade_herb', peak: 'cloud_lotus' }
+const COMBO = [
+  { dmg: 1, range: 92, arc: 1.42, knock: 5, recover: 0.33, shake: 2.2 },
+  { dmg: 1.14, range: 100, arc: 1.62, knock: 9, recover: 0.35, shake: 3.2 },
+  { dmg: 1.65, range: 118, arc: 2.34, knock: 23, recover: 0.52, shake: 7.5 },
+]
 
-function makeEnemy(type, x, y, isBoss, player) {
+function makeEnemy(type, x, y, isBoss, player, zoneDef) {
   const data = isBoss ? BOSSES[type] : BEASTS[type]
   if (!data) return null
+
+  const tier = Math.max(1, Number(player.demigodTier) | 0 || 1)
+  const scale = isBoss && data.scalesWithDemigod ? Math.pow(1.26, tier - 1) : 1
+  const hp = Math.round(data.hp * scale)
+  const shield = data.shield ? Math.round(data.shield * scale) : 0
+
   return {
     id: type,
     name: data.name,
@@ -17,21 +31,29 @@ function makeEnemy(type, x, y, isBoss, player) {
     x, y,
     homeX: x, homeY: y,
     r: data.r,
-    hp: data.hp,
-    maxHp: data.hp,
-    atk: data.atk,
+    hp,
+    maxHp: hp,
+    shield,
+    maxShield: shield,
+    shieldBroken: false,
+    vulnerable: 1,
+    atk: Math.round(data.atk * scale),
     speed: data.speed,
     color: data.color,
     dark: data.dark,
     shape: data.shape,
     qi: data.qi,
     silver: data.silver,
-    aggro: isBoss ? data.aggro : data.aggro,
+    aggro: data.aggro,
+    ranged: !!data.ranged,
+    preferredRange: data.preferredRange || 0,
     state: 'idle',
     stateTimer: Math.random() * 2,
     roamX: x,
     roamY: y,
     cd: 0.6 + Math.random() * 0.5,
+    heavyCd: 4.5,
+    telegraph: null,
     attackAnim: 0,
     hitFlash: 0,
     stun: 0,
@@ -40,6 +62,8 @@ function makeEnemy(type, x, y, isBoss, player) {
     deathTimer: 0,
     seed: Math.random() * 100,
     scale: isBoss ? 1.12 : 0.9 + Math.random() * 0.2,
+    heavy: data.heavy || null,
+    zoneId: zoneDef?.id || 'map1',
   }
 }
 
@@ -47,11 +71,11 @@ export function spawnEnemies(game) {
   const zone = game.world
   const list = []
   for (const spawn of zone.enemySpawns) {
-    const enemy = makeEnemy(spawn.type, spawn.x, spawn.y, false, game.player)
+    const enemy = makeEnemy(spawn.type, spawn.x, spawn.y, false, game.player, zone.def)
     if (enemy) list.push(enemy)
   }
   if (zone.bossSpawn && !game.player.bosses[zone.bossSpawn.type]) {
-    const boss = makeEnemy(zone.bossSpawn.type, zone.bossSpawn.x, zone.bossSpawn.y, true, game.player)
+    const boss = makeEnemy(zone.bossSpawn.type, zone.bossSpawn.x, zone.bossSpawn.y, true, game.player, zone.def)
     if (boss) list.push(boss)
   }
   return list
@@ -104,7 +128,7 @@ export function burstParticles(game, x, y, count, color, opts = {}) {
   }
 }
 
-function hitArc(game, originX, originY, angle, range, arc, color, damageMult) {
+function hitArc(game, originX, originY, angle, range, arc, color, damageMult, opts = {}) {
   const player = game.player
   let hits = 0
   for (const enemy of game.enemies) {
@@ -119,12 +143,17 @@ function hitArc(game, originX, originY, angle, range, arc, color, damageMult) {
     if (Math.abs(diff) > arc / 2) continue
     hits++
     if (damageMult > 0) {
-      damageEnemy(game, enemy, atkOf(player) * damageMult * (0.94 + Math.random() * 0.12), { dir: angle })
+      damageEnemy(game, enemy, atkOf(player) * damageMult * (0.94 + Math.random() * 0.12), {
+        dir: angle + (Math.random() - 0.5) * 0.18,
+        crit: !!opts.crit,
+        knock: opts.knock || 0,
+      })
     }
   }
   game.slashes.push({
     x: originX, y: originY, angle, range,
-    arc, color, life: 0.22, max: 0.22,
+    arc, color, life: opts.life || 0.22, max: opts.life || 0.22,
+    heavy: !!opts.heavy,
   })
   return hits
 }
@@ -133,21 +162,46 @@ export function basicAttack(game) {
   if (!game.started || game.paused || game.dead) return
   if (game.basicCd > 0) return
   const player = game.player
-  game.basicCd = 0.42
-  const target = nearestEnemy(game, 220)
-  if (target) player.facing = Math.atan2(target.y - player.y, target.x - player.x)
+  if (!(game.comboTimer > 0)) game.comboIndex = 0
+  const step = Math.max(0, Math.min(2, game.comboIndex | 0))
+  const combo = COMBO[step]
   const crit = Math.random() < 0.12
-  const dmg = crit ? 1.7 : 1
-  hitArc(game, player.x, player.y, player.facing, 92, 1.5, '#e6f7ff', dmg)
-  if (crit) {
-    // Damage numbers already show the result; a tiny gold ring sells the hit.
+  const target = nearestEnemy(game, 230)
+  if (target) player.facing = Math.atan2(target.y - player.y, target.x - player.x)
+
+  // a small forward lunge makes the combo read as a committed strike
+  const lunge = step === 2 ? 15 : 6
+  const pos = resolveCircle(game.world, player.x + Math.cos(player.facing) * lunge,
+    player.y + Math.sin(player.facing) * lunge, player.r)
+  player.x = pos.x
+  player.y = pos.y
+
+  const color = step === 2 ? '#ffe27a' : crit ? '#fff3b0' : '#e6f7ff'
+  const hits = hitArc(game, player.x, player.y, player.facing, combo.range, combo.arc, color,
+    combo.dmg * (crit ? 1.85 : 1), { crit, knock: combo.knock, heavy: step === 2, life: step === 2 ? 0.3 : 0.2 })
+
+  if (hits > 0) {
+    playSfx(step === 2 ? 'slash3' : 'slash')
+    if (crit || step === 2) game.hitStop = Math.max(game.hitStop || 0, step === 2 ? 0.075 : 0.045)
+  }
+  game.basicCd = combo.recover
+  game.comboIndex = (step + 1) % 3
+  game.comboTimer = 0.9
+  game.shake = Math.max(game.shake || 0, combo.shake + (crit ? 3 : 0))
+
+  if (crit || step === 2) {
+    const ringR = step === 2 ? 52 : 36
     game.rings.push({
-      x: player.x + Math.cos(player.facing) * 60,
-      y: player.y + Math.sin(player.facing) * 60,
-      r: 6, maxR: 34, life: 0.24, max: 0.24, color: '#ffe27a', width: 2,
+      x: player.x + Math.cos(player.facing) * combo.range * 0.55,
+      y: player.y + Math.sin(player.facing) * combo.range * 0.55,
+      r: 6, maxR: ringR, life: 0.28, max: 0.28,
+      color: step === 2 ? '#ffe27a' : '#fff3b0', width: 3,
     })
   }
-  game.shake = Math.max(game.shake, 2.5)
+  if (step === 2) {
+    burstParticles(game, player.x + Math.cos(player.facing) * 46, player.y + Math.sin(player.facing) * 46,
+      14, '#ffe27a', { angle: player.facing, spread: 1.3, speed: 190, life: 0.4, size: 3.4, gravity: 30 })
+  }
 }
 
 export function castArt(game, index) {
@@ -155,7 +209,12 @@ export function castArt(game, index) {
   const art = ARTS[index]
   const player = game.player
   if (!art || game.cooldowns[index] > 0) return
-  game.cooldowns[index] = art.cd
+  game.cooldowns[index] = artCooldownOf(player, art.cd)
+  game.cooldownMax = game.cooldownMax || []
+  game.cooldownMax[index] = game.cooldowns[index]
+  playSfx('art')
+
+  const power = artPowerOf(player)
 
   if (art.kind === 'heal') {
     const healed = Math.round(maxHpOf(player) * art.heal)
@@ -168,11 +227,11 @@ export function castArt(game, index) {
     return
   }
 
-  const target = nearestEnemy(game, art.kind === 'projectile' ? 700 : 320)
+  const target = nearestEnemy(game, art.kind === 'projectile' ? 720 : 340)
   if (target) player.facing = Math.atan2(target.y - player.y, target.x - player.x)
 
   if (art.kind === 'cone') {
-    hitArc(game, player.x, player.y, player.facing, art.range, art.arc, art.color, art.dmg)
+    hitArc(game, player.x, player.y, player.facing, art.range, art.arc, art.color, art.dmg * power, { knock: 12 })
     burstParticles(game, player.x + Math.cos(player.facing) * 70, player.y + Math.sin(player.facing) * 70,
       24, art.color, { angle: player.facing, spread: 1.6, speed: 220, life: 0.45, size: 4, gravity: 20 })
     game.shake = Math.max(game.shake, 7)
@@ -184,11 +243,12 @@ export function castArt(game, index) {
       vy: Math.sin(player.facing) * art.speed,
       life: art.range / art.speed,
       maxLife: art.range / art.speed,
-      dmg: atkOf(player) * art.dmg,
+      dmg: atkOf(player) * art.dmg * power,
       radius: 12,
       pierce: 3,
       hit: new Set(),
       color: art.color,
+      hostile: false,
       trail: [],
     })
     game.shake = Math.max(game.shake, 3)
@@ -197,8 +257,8 @@ export function castArt(game, index) {
       if (enemy.dead) continue
       const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y)
       if (dist < art.radius + enemy.r) {
-        damageEnemy(game, enemy, atkOf(player) * art.dmg * (0.95 + Math.random() * 0.1), {})
-        enemy.stun = Math.max(enemy.stun, 0.75)
+        damageEnemy(game, enemy, atkOf(player) * art.dmg * power * (0.95 + Math.random() * 0.1), { knock: 8 })
+        if (!enemy.isBoss || enemy.shield <= 0) enemy.stun = Math.max(enemy.stun, 0.75)
       }
     }
     game.rings.push({ x: player.x, y: player.y, r: 20, maxR: art.radius, life: 0.5, max: 0.5, color: art.color, width: 6 })
@@ -211,11 +271,12 @@ export function castArt(game, index) {
 export function hurtPlayer(game, amount) {
   const player = game.player
   if (game.dead || player.invuln > 0) return
-  const dmg = Math.max(1, Math.round(amount))
+  const dmg = Math.max(1, Math.round(amount * damageTakenMult(player)))
   player.hp = Math.max(0, player.hp - dmg)
   player.invuln = 0.52
   game.hurtFlash = 0.4
   game.shake = Math.max(game.shake, 8)
+  playSfx('hurt')
   addNumber(game, player.x, player.y - 40, `-${dmg}`, '#ff9b8a', 1.1)
   burstParticles(game, player.x, player.y, 12, '#ff8a7a', { speed: 150, life: 0.45, size: 4, gravity: 60 })
   if (player.hp <= 0) {
@@ -225,20 +286,57 @@ export function hurtPlayer(game, amount) {
   }
 }
 
+function breakShield(game, enemy) {
+  enemy.shieldBroken = true
+  enemy.shield = 0
+  enemy.stun = Math.max(enemy.stun, 2)
+  enemy.vulnerable = 1.5
+  game.shake = Math.max(game.shake, 16)
+  game.hitStop = Math.max(game.hitStop || 0, 0.12)
+  playSfx('shieldBreak')
+  addNumber(game, enemy.x, enemy.y - enemy.r - 34, 'QI SHIELD BROKEN', '#c9b3ff', 1.35)
+  addNumber(game, enemy.x, enemy.y - enemy.r - 54, 'STUNNED · +50% DAMAGE', '#ffe27a', 0.95)
+  game.rings.push({ x: enemy.x, y: enemy.y, r: 20, maxR: enemy.r * 4.4, life: 0.75, max: 0.75, color: '#c9b3ff', width: 7 })
+  burstParticles(game, enemy.x, enemy.y, 48, enemy.color, { speed: 300, life: 0.9, size: 5, gravity: 40 })
+}
+
 export function damageEnemy(game, enemy, amount, opts = {}) {
   if (enemy.dead) return
   const dmg = Math.max(1, Math.round(amount))
-  enemy.hp = Math.max(0, enemy.hp - dmg)
+
+  if (enemy.shield > 0) {
+    enemy.shield = Math.max(0, enemy.shield - dmg)
+    enemy.hitFlash = 0.14
+    if (enemy.state === 'idle' || enemy.state === 'roam') enemy.state = 'chase'
+    addNumber(game, enemy.x + (Math.random() - 0.5) * 12, enemy.y - enemy.r - 12, `${dmg}`,
+      opts.crit ? '#ffe27a' : '#c9b3ff', enemy.isBoss ? 1.2 : 1)
+    burstParticles(game, enemy.x, enemy.y, 7, '#c9b3ff', { speed: 160, life: 0.35, size: 3, gravity: 40 })
+    if (enemy.shield <= 0) breakShield(game, enemy)
+    return
+  }
+
+  const final = Math.max(1, Math.round(dmg * (enemy.vulnerable || 1)))
+  enemy.hp = Math.max(0, enemy.hp - final)
   enemy.hitFlash = 0.14
-  enemy.stun = Math.max(enemy.stun, 0.12)
+  enemy.stun = Math.max(enemy.stun, enemy.isBoss ? 0.06 : 0.12)
   if (enemy.state === 'idle' || enemy.state === 'roam') enemy.state = 'chase'
-  addNumber(game, enemy.x + (Math.random() - 0.5) * 12, enemy.y - enemy.r - 10, `${dmg}`, opts.crit ? '#ffe27a' : '#ffffff', enemy.isBoss ? 1.2 : 1)
+  addNumber(game, enemy.x + (Math.random() - 0.5) * 12, enemy.y - enemy.r - 10, `${final}`,
+    opts.crit ? '#ffe27a' : '#ffffff', enemy.isBoss ? 1.2 : 1)
   burstParticles(game, enemy.x, enemy.y, 7, enemy.color, { speed: 150, life: 0.35, size: 3, gravity: 80 })
-  if (opts.dir !== undefined) {
-    enemy.x += Math.cos(opts.dir) * 5
-    enemy.y += Math.sin(opts.dir) * 5
+  if (opts.dir !== undefined && opts.knock) {
+    const fixed = resolveCircle(game.world,
+      enemy.x + Math.cos(opts.dir) * opts.knock,
+      enemy.y + Math.sin(opts.dir) * opts.knock,
+      enemy.r * 0.8)
+    enemy.x = fixed.x
+    enemy.y = fixed.y
   }
   if (enemy.hp <= 0) killEnemy(game, enemy)
+}
+
+function dropAmount(game, base) {
+  const gather = gatherMultOf(game.player)
+  return Math.max(1, Math.round(base * gather))
 }
 
 function killEnemy(game, enemy) {
@@ -247,21 +345,27 @@ function killEnemy(game, enemy) {
   enemy.deathTimer = 0.5
   player.kills += 1
 
-  const qi = enemy.qi
-  addQi(player, qi)
+  const gained = gainQi(player, enemy.qi)
   const silver = Math.round(enemy.silver[0] + Math.random() * (enemy.silver[1] - enemy.silver[0]))
   addSilver(player, silver)
   const stones = enemy.isBoss ? 12 + Math.floor(Math.random() * 8) : (Math.random() < 0.09 ? 1 : 0)
   if (stones) addStones(player, stones)
 
-  addNumber(game, enemy.x - 16, enemy.y - enemy.r - 28, `+${qi} Qi`, '#7fe3d4', 0.95)
+  addNumber(game, enemy.x - 16, enemy.y - enemy.r - 28, `+${Math.round(gained)} Qi`, '#7fe3d4', 0.95)
   addNumber(game, enemy.x + 26, enemy.y - enemy.r - 44, `+${silver}◈`, '#ffe27a', 0.85)
 
-  const herb = DROP_HERB[game.zoneId] || 'spirit_herb'
-  const dropCount = enemy.isBoss ? 2 : (Math.random() < 0.34 ? 1 : 0)
+  const zoneDef = game.world.def
+  const herbId = zoneDef.herb
+  const oreId = zoneDef.ore
+  const dropCount = enemy.isBoss ? dropAmount(game, 2) : (Math.random() < 0.34 ? dropAmount(game, 1) : 0)
   if (dropCount) {
-    addItem(player, herb, dropCount)
+    addItem(player, herbId, dropCount)
     addNumber(game, enemy.x, enemy.y - enemy.r - 60, `+${dropCount} herb`, '#9cf0b5', 0.8)
+  }
+  if (enemy.isBoss) {
+    const oreCount = dropAmount(game, 2)
+    addItem(player, oreId, oreCount)
+    addNumber(game, enemy.x + 20, enemy.y - enemy.r - 74, `+${oreCount} ore`, '#ffe27a', 0.8)
   }
 
   burstParticles(game, enemy.x, enemy.y, enemy.isBoss ? 70 : 26, enemy.color, {
@@ -275,6 +379,42 @@ function killEnemy(game, enemy) {
     game.onBossDefeated?.(enemy)
   }
   game.onEnemyKilled?.(enemy)
+}
+
+function startTelegraph(game, enemy) {
+  const heavy = enemy.heavy
+  if (!heavy) return
+  enemy.telegraph = {
+    x: game.player.x,
+    y: game.player.y,
+    r: heavy.radius,
+    t: heavy.delay,
+    max: heavy.delay,
+  }
+  enemy.heavyCd = 6 + Math.random() * 2
+  enemy.attackAnim = 0.3
+}
+
+function resolveTelegraph(game, enemy) {
+  const telegraph = enemy.telegraph
+  if (!telegraph) return
+  enemy.telegraph = null
+  const player = game.player
+  game.rings.push({
+    x: telegraph.x, y: telegraph.y, r: 18, maxR: telegraph.r,
+    life: 0.52, max: 0.52, color: '#ff7a5a', width: 9,
+  })
+  game.rings.push({
+    x: telegraph.x, y: telegraph.y, r: 10, maxR: telegraph.r * 0.65,
+    life: 0.36, max: 0.36, color: '#ffd0a1', width: 4,
+  })
+  burstParticles(game, telegraph.x, telegraph.y, 34, '#ff8a5c', {
+    speed: 320, life: 0.6, size: 5, gravity: 20,
+  })
+  game.shake = Math.max(game.shake, 15)
+  if (Math.hypot(player.x - telegraph.x, player.y - telegraph.y) < telegraph.r + player.r) {
+    hurtPlayer(game, enemy.atk * (enemy.heavy?.mult || 1.75))
+  }
 }
 
 export function updateCombat(game, dt) {
@@ -314,6 +454,8 @@ export function updateCombat(game, dt) {
   game.rings = game.rings.filter(r => r.life > 0)
 
   game.basicCd = Math.max(0, game.basicCd - dt)
+  game.comboTimer = Math.max(0, (game.comboTimer || 0) - dt)
+  if (game.comboTimer <= 0) game.comboIndex = 0
   for (let i = 0; i < game.cooldowns.length; i++) {
     game.cooldowns[i] = Math.max(0, game.cooldowns[i] - dt)
   }
@@ -322,7 +464,7 @@ export function updateCombat(game, dt) {
   game.shake = Math.max(0, game.shake - dt * 46)
 
   game.bossEnemy = game.enemies.find(e => e.isBoss && !e.dead) || null
-  game.bossEngaged = !!game.bossEnemy && Math.hypot(game.bossEnemy.x - player.x, game.bossEnemy.y - player.y) < 470
+  game.bossEngaged = !!game.bossEnemy && Math.hypot(game.bossEnemy.x - player.x, game.bossEnemy.y - player.y) < 500
 
   if (game.deathTimer > 0) game.deathTimer -= dt
 }
@@ -345,7 +487,8 @@ function keepPlayerClear(game) {
   }
 }
 
-function updateEnemies(game, dt) {  const player = game.player
+function updateEnemies(game, dt) {
+  const player = game.player
   const time = game.time
 
   for (const enemy of game.enemies) {
@@ -357,30 +500,78 @@ function updateEnemies(game, dt) {  const player = game.player
     enemy.attackAnim = Math.max(0, enemy.attackAnim - dt)
     enemy.stun = Math.max(0, enemy.stun - dt)
     enemy.cd = Math.max(0, enemy.cd - dt)
+    enemy.heavyCd = Math.max(0, (enemy.heavyCd || 0) - dt)
 
     const dx = player.x - enemy.x
     const dy = player.y - enemy.y
     const dist = Math.hypot(dx, dy) || 0.001
     const homeDist = Math.hypot(enemy.x - enemy.homeX, enemy.y - enemy.homeY)
-    const leashed = !!enemy.isBoss && homeDist > 700
+    const leashed = !!enemy.isBoss && homeDist > 760
     const sanctuary = !!game.safe && dist < 430
     const aggro = !game.dead && !leashed && !sanctuary && dist < enemy.aggro
 
+    if (enemy.telegraph) {
+      enemy.telegraph.t -= dt
+      enemy.facing = Math.atan2(enemy.telegraph.y - enemy.y, enemy.telegraph.x - enemy.x)
+      if (enemy.telegraph.t <= 0) resolveTelegraph(game, enemy)
+      const bob = Math.sin(time * 3 + enemy.seed) * 1.5
+      enemy.drawY = enemy.y + bob
+      continue
+    }
+
     if (enemy.stun > 0) {
-      // frozen in place
+      // frozen in place — shield breaks and thunder palms buy breathing room
+    } else if (aggro && enemy.isBoss && enemy.heavy && enemy.heavyCd <= 0) {
+      startTelegraph(game, enemy)
     } else if (aggro) {
       enemy.state = 'chase'
       enemy.facing = Math.atan2(dy, dx)
-      const stop = enemy.r + 20
-      if (dist > stop) {
-        const slow = enemy.attackAnim > 0 ? 0.35 : 1
-        moveEnemy(game, enemy, (dx / dist) * enemy.speed * slow * dt, (dy / dist) * enemy.speed * slow * dt)
-      }
-      if (dist < enemy.r + 32 && enemy.cd <= 0) {
-        enemy.cd = enemy.isBoss ? 1.7 : 1.25
-        enemy.attackAnim = 0.24
-        hurtPlayer(game, enemy.atk * (0.88 + Math.random() * 0.24))
-        burstParticles(game, player.x, player.y, 8, '#ffb3a3', { speed: 130, life: 0.35, size: 3 })
+
+      if (enemy.ranged) {
+        const ideal = enemy.preferredRange || 230
+        let moveX = 0
+        let moveY = 0
+        if (dist > ideal + 24) {
+          moveX = dx / dist
+          moveY = dy / dist
+        } else if (dist < ideal - 50) {
+          moveX = -dx / dist
+          moveY = -dy / dist
+        }
+        if (moveX || moveY) {
+          const slow = enemy.attackAnim > 0 ? 0.4 : 1
+          moveEnemy(game, enemy, moveX * enemy.speed * slow * dt, moveY * enemy.speed * slow * dt)
+        }
+        if (dist < ideal + 180 && enemy.cd <= 0) {
+          enemy.cd = 1.9 + Math.random() * 0.5
+          enemy.attackAnim = 0.26
+          const speed = 320 + Math.min(220, enemy.atk * 2)
+          game.projectiles.push({
+            x: enemy.x + Math.cos(enemy.facing) * enemy.r * 0.9,
+            y: enemy.y + Math.sin(enemy.facing) * enemy.r * 0.9,
+            vx: Math.cos(enemy.facing) * speed,
+            vy: Math.sin(enemy.facing) * speed,
+            life: (dist + 220) / speed,
+            maxLife: (dist + 220) / speed,
+            dmg: enemy.atk * (0.72 + Math.random() * 0.16),
+            radius: 9,
+            color: enemy.color,
+            hostile: true,
+            trail: [],
+          })
+        }
+      } else {
+        const stop = enemy.r + 20
+        if (dist > stop) {
+          const slow = enemy.attackAnim > 0 ? 0.35 : 1
+          moveEnemy(game, enemy, (dx / dist) * enemy.speed * slow * dt, (dy / dist) * enemy.speed * slow * dt)
+        }
+        if (dist < enemy.r + 34 && enemy.cd <= 0) {
+          enemy.cd = enemy.isBoss ? 1.55 : 1.25
+          enemy.attackAnim = 0.24
+          hurtPlayer(game, enemy.atk * (0.88 + Math.random() * 0.24))
+          burstParticles(game, player.x, player.y, 8, '#ffb3a3', { speed: 130, life: 0.35, size: 3 })
+        }
       }
     } else {
       if (enemy.state !== 'roam') {
@@ -439,8 +630,10 @@ function moveEnemy(game, enemy, dx, dy) {
 }
 
 function updateProjectiles(game, dt) {
+  const player = game.player
   for (const proj of game.projectiles) {
     proj.life -= dt
+    proj.trail = proj.trail || []
     proj.trail.push({ x: proj.x, y: proj.y, life: 0.16 })
     if (proj.trail.length > 14) proj.trail.shift()
     for (const t of proj.trail) t.life -= dt
@@ -449,12 +642,21 @@ function updateProjectiles(game, dt) {
     proj.x += proj.vx * dt
     proj.y += proj.vy * dt
 
+    if (proj.hostile) {
+      if (Math.hypot(player.x - proj.x, player.y - proj.y) < proj.radius + player.r) {
+        hurtPlayer(game, proj.dmg)
+        burstParticles(game, proj.x, proj.y, 12, proj.color, { speed: 160, life: 0.4, size: 3.4 })
+        proj.life = 0
+      }
+      continue
+    }
+
     for (const enemy of game.enemies) {
       if (enemy.dead || proj.hit.has(enemy)) continue
       const dist = Math.hypot(enemy.x - proj.x, enemy.y - proj.y)
       if (dist < proj.radius + enemy.r) {
         proj.hit.add(enemy)
-        damageEnemy(game, enemy, proj.dmg, { dir: Math.atan2(proj.vy, proj.vx) })
+        damageEnemy(game, enemy, proj.dmg, { dir: Math.atan2(proj.vy, proj.vx), knock: 8 })
         burstParticles(game, proj.x, proj.y, 10, proj.color, { speed: 150, life: 0.4, size: 3 })
         proj.pierce -= 1
         if (proj.pierce <= 0) proj.life = 0
