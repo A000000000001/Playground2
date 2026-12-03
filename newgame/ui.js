@@ -881,6 +881,32 @@ export class UI {
       bountyBlock.append(row)
     }
     content.append(bountyBlock)
+
+    // Guardian quest — shown under the wayshrine bounty once accepted.
+    const quest = player.quest
+    if (quest) {
+      const questZone = ZONES[quest.zone]
+      const guardian = BOSSES[quest.bossId]
+      const done = quest.have >= quest.need
+      const questBlock = el('div', 'bag-section')
+      questBlock.append(el('span', 'bag-section-title', 'GUARDIAN QUEST'))
+      const row = el('div', 'bounty-box active')
+      const info = el('div', 'bounty-info')
+      info.append(
+        el('strong', '', done ? 'Guardian felled' : 'Guardian quest in progress'),
+        el('span', 'small', done
+          ? `Return to the Elder of ${questZone?.name || 'the region'} to claim your reward.`
+          : `Defeat ${guardian?.name || 'the region Guardian'} of ${questZone?.name || 'the region'}. ${quest.have}/${quest.need}`),
+      )
+      const track = el('div', 'bounty-track')
+      const fill = el('div', 'bounty-fill')
+      fill.style.width = `${Math.min(100, quest.have / Math.max(1, quest.need) * 100)}%`
+      track.append(fill)
+      info.append(track)
+      row.append(el('span', 'bounty-glyph', done ? '✦' : '⚔'), info)
+      questBlock.append(row)
+      content.append(questBlock)
+    }
   }
 
   // ── per-frame HUD ──────────────────────────────────────────────────────────
